@@ -13,8 +13,11 @@
         <div class="cx-profile">
             <div class="cx-profile__pic">
                 {#- No picture: initials drawn here (was ui-avatars.com, which sent the client's name to another site) -#}
+                {#- Initials are letters / digits only (names allow nothing else), so the SVG text needs no escaping;
+                    escaping with |e made the whole string Markup and broke the data: URL (FIX-03). -#}
                 {% set ini = ((profile.first_name or 'U')[:1] ~ (profile.last_name or '')[:1]) | upper %}
-                {% set ini_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2563eb"/><text x="32" y="32" dy=".35em" text-anchor="middle" font-family="Arial,sans-serif" font-size="26" fill="#fff">' ~ (ini | e) ~ '</text></svg>' %}
+                {% set ini = ini if ini.isalnum() else 'U' %}
+                {% set ini_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2563eb"/><text x="32" y="32" dy=".35em" text-anchor="middle" font-family="Arial,sans-serif" font-size="26" fill="#fff">' ~ ini ~ '</text></svg>' %}
                 <img id="avatar-preview"
                     src="{{ profile.profile_picture or ('data:image/svg+xml,' ~ (ini_svg | urlencode)) }}"
                     alt="Profile picture" />
@@ -65,16 +68,16 @@
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="pf-first">First name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="pf-first" name="first_name" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" value="{{ profile.first_name }}" required maxlength="50" disabled />
+                            <input class="cx-input" id="pf-first" name="first_name" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" value="{{ profile.first_name }}" required maxlength="50" disabled />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="pf-middle">Middle name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="pf-middle" name="middle_name" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" value="{{ profile.middle_name or '' }}" maxlength="50" {% if not profile.no_middle_name %}required{% endif %} disabled data-middle-name />
+                            <input class="cx-input" id="pf-middle" name="middle_name" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" value="{{ profile.middle_name or '' }}" maxlength="50" {% if not profile.no_middle_name %}required{% endif %} disabled data-middle-name />
                             <label class="cx-check" style="margin-top:.4rem;"><input type="checkbox" name="no_middle_name" value="true" {% if profile.no_middle_name %}checked{% endif %} disabled data-no-middle /> No middle name</label>
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="pf-last">Last name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="pf-last" name="last_name" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" value="{{ profile.last_name or '' }}" required maxlength="50" disabled />
+                            <input class="cx-input" id="pf-last" name="last_name" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" value="{{ profile.last_name or '' }}" required maxlength="50" disabled />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="pf-gender">Gender<span class="cx-req">*</span></label>
@@ -318,11 +321,11 @@
                         <div class="cx-form-grid cx-form-grid--3">
                             <div class="cx-field">
                                 <label class="cx-label" for="sp-first">First name<span class="cx-req">*</span></label>
-                                <input class="cx-input" id="sp-first" name="spouse_first" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" maxlength="50" required value="{{ sp.get('first_name', '') }}" />
+                                <input class="cx-input" id="sp-first" name="spouse_first" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required value="{{ sp.get('first_name', '') }}" />
                             </div>
                             <div class="cx-field">
                                 <label class="cx-label" for="sp-last">Last name<span class="cx-req">*</span></label>
-                                <input class="cx-input" id="sp-last" name="spouse_last" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" maxlength="50" required value="{{ sp.get('last_name', '') }}" />
+                                <input class="cx-input" id="sp-last" name="spouse_last" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required value="{{ sp.get('last_name', '') }}" />
                             </div>
                             <div class="cx-field">
                                 <label class="cx-label" for="sp-dob">Date of birth</label>
@@ -388,11 +391,11 @@
                     <div class="cx-form-grid cx-form-grid--3">
                         <div class="cx-field">
                             <label class="cx-label" for="dp-first">First name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-first" name="dep_first" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" required />
+                            <input class="cx-input" id="dp-first" name="dep_first" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-last">Last name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-last" name="dep_last" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" required />
+                            <input class="cx-input" id="dp-last" name="dep_last" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-rel">Relationship</label>

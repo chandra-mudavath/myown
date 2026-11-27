@@ -53,6 +53,7 @@ html[data-theme="dark"] {
     --cx-ink-2: #cbd5e1;
     --cx-muted: #94a3b8;
     --cx-brand: #3b82f6;
+    --cx-brand-fill: #2563eb;  /* dark theme: white text on #3b82f6 is 3.7:1; this is 5.2:1 (FIX-25) */
     --cx-brand-600: #60a5fa;
     --cx-brand-soft: rgba(59, 130, 246, 0.14);
     --cx-brand-ring: rgba(96, 165, 250, 0.3);
@@ -530,7 +531,7 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 
 .cx-btn--primary {
     border-color: transparent;
-    background: var(--cx-brand);
+    background: var(--cx-brand-fill, var(--cx-brand));
     color: #fff;
     box-shadow: 0 6px 14px -8px rgba(37, 99, 235, 0.9);
 }
@@ -1359,6 +1360,7 @@ html[data-theme="dark"] body.cx-body {
     --cx-ink-2: #cbd5e1;
     --cx-muted: #94a3b8;
     --cx-brand: #3b82f6;
+    --cx-brand-fill: #2563eb;  /* dark theme: white text on #3b82f6 is 3.7:1; this is 5.2:1 (FIX-25) */
     --cx-brand-600: #60a5fa;
     --cx-brand-soft: rgba(37, 99, 235, 0.18);
     --rail-bg: #050a17;
@@ -1442,7 +1444,7 @@ html[data-theme="dark"] .cx-body .cx-topbar { background: rgba(7, 13, 26, 0.85);
 .cx-body .cx-hero .cx-btn { background: var(--cx-brand); color: #fff; }
 
 .cx-body .cx-btn { border-radius: 8px; min-height: 36px; }
-.cx-body .cx-btn--primary { background: var(--cx-brand); box-shadow: none; }
+.cx-body .cx-btn--primary { background: var(--cx-brand-fill, var(--cx-brand)); box-shadow: none; }
 .cx-body .cx-btn--primary:hover { background: var(--cx-brand-600); }
 .cx-body .cx-input,
 .cx-body .cx-select,
@@ -1614,6 +1616,7 @@ html[data-theme="dark"] .cx-body .cx-helpcard strong { color: #ffffff; }
 .cx-pay__option small { color: var(--cx-muted); font-size: .78rem; }
 .cx-pay__option.is-on { background: var(--cx-card); box-shadow: inset 3px 0 0 var(--cx-brand); }
 .cx-pay__option.is-on strong { color: #b91c1c; }
+html[data-theme="dark"] .cx-pay__option.is-on strong, html[data-theme="dark"] .cx-pay__due, html[data-theme="dark"] .cx-pay__terms strong { color: #f87171; }  /* FIX-25 */
 .cx-pay__panel { padding: 1.4rem; min-width: 0; }
 .cx-pay__now { width: 100%; padding: 1.1rem; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font: 800 1.15rem var(--font-heading, inherit); letter-spacing: .04em; cursor: pointer; box-shadow: 0 14px 28px -14px rgba(37, 99, 235, .9); }
 .cx-pay__now:hover { background: #1d4ed8; }

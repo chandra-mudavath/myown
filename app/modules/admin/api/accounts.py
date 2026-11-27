@@ -115,4 +115,7 @@ def client_edit(client_id: str, account: AdminAccount, db: Session = Depends(get
     client = db.get(Client, client_id)
     if not client:
         raise HTTPException(status_code=404, detail="Client not found.")
-    return _back(f"/admin/clients/{client_id}", svc.update_client(db, account.id, client, first_name, last_name, phone), "Client details saved.")
+    # The message belongs next to the Edit details form, not in the Account section (#account)
+    err = svc.update_client(db, account.id, client, first_name, last_name, phone)
+    query = urlencode({"edit_error": err} if err else {"edit_saved": "Client details saved."})
+    return RedirectResponse(f"/admin/clients/{client_id}?{query}#profile-title", status_code=303)

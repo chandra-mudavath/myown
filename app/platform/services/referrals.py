@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.platform.schemas.auth import clean_name
 from app.modules.client.models.client import Client
 from app.modules.staff.models.staff import Staff
 from app.platform.models.auth import AuthAccount
@@ -45,7 +46,7 @@ OUTCOME_LABEL = dict(CALL_OUTCOMES)
 RELATIONSHIPS = ["Colleague", "Friend", "Family", "Neighbour", "Other"]
 # How the referral reached us: (code, label, pill tone)
 SOURCES = [("link", "Referral link", "teal"), ("form", "Client form", "blue"), ("staff", "Added by staff", "slate"),
-           ("admin", "Added by admin", "slate")]
+           ("admin", "Added by admin", "slate"), ("website", "Website inquiry", "amber")]
 SOURCE_LABEL = {c: label for c, label, _ in SOURCES}
 SOURCE_TONE = {c: tone for c, _, tone in SOURCES}
 
@@ -85,6 +86,13 @@ def _clean(name: str, phone: str, email: str, relationship: str, note: str) -> t
     # Full name and phone number are required (client feedback, Oct 2026); email is optional
     if len(data["name"]) < 2:
         return data, "Enter your colleague's full name."
+    # Same name rule as sign-up (letters, numbers, spaces, hyphens; at least one letter), 50 characters at most
+    try:
+        clean_name(data["name"], "Name", required=True)
+    except ValueError as e:
+        return data, str(e)
+    if len(data["name"]) > 50:
+        return data, "Enter a name of 50 characters or fewer."
     if not data["phone"]:
         return data, "Enter your colleague's phone number so we can call them."
     if data["phone"] and not _PHONE.match(data["phone"]):

@@ -125,7 +125,10 @@ def render_error(request: Request, code: str, params: dict | None = None, *, sta
         resp = templates.TemplateResponse(request, "errors/error.html", {
             "request": request, "app_name": settings.APP_NAME, "screen": screen,
             "title": screen.title.format_map(values), "problem": screen.problem.format_map(values),
-            "fix": screen.fix.format_map(values), "actions": actions, "support_email": settings.EMAIL_REPLY_TO,
+            # Visitors who aren't signed in have no dashboard: point them at the home page instead (FIX-14)
+            "fix": (screen.fix.format_map(values) if viewer else
+                    screen.fix.format_map(values).replace("go to your dashboard", "go to the home page")
+                    .replace("Go to your dashboard", "Go to the home page")), "actions": actions, "support_email": settings.EMAIL_REPLY_TO,
             "year": datetime.now().year,
         }, status_code=status or screen.status, headers=headers)
     except Exception:  # the error page itself must never fail
@@ -180,9 +183,14 @@ _PROFILE_FIELDS = {
 
 
 async def validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path.startswith("/client/profile/api"):
-        field = exc.errors()[0].get("loc", ["profile"])[-1]
-        return JSONResponse(status_code=422, content={"detail": _PROFILE_FIELDS.get(field, "Please check the information you entered.")})
+    if request.url.path.startswith(("/client/api/", "/client/profile/api")):  # was only the old prefix (FIX-11)
+        first = exc.errors()[0]
+        field = (first.get("loc") or ["profile"])[-1]
+        if first.get("type") == "value_error":  # a message our validators wrote for the client ("Value error, …")
+            detail = str(first.get("msg", "")).removeprefix("Value error, ").strip()
+        else:  # missing / too short / wrong type: one plain sentence per field
+            detail = _PROFILE_FIELDS.get(field, "Please check the information you entered.")
+        return JSONResponse(status_code=422, content={"detail": detail or "Please check the information you entered."})
     if wants_html(request):
         return render_error(request, "SYS-011")
     return await request_validation_exception_handler(request, exc)

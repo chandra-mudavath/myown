@@ -28,3 +28,34 @@
         });
     }
 })();
+
+/* Phones and tablets (under 1024px): the HR sidebar slides in as a drawer from the header's menu button,
+   the same way as the admin portal (admin.css has the drawer styles). Backdrop, x and Escape close it. */
+(function () {
+    var body = document.body;
+    var sidebar = document.getElementById("admin-sidebar");
+    var backdrop = document.querySelector(".admin-backdrop");
+    var btns = document.querySelectorAll(".admin-menu-toggle");
+    if (!sidebar || !backdrop || !btns.length) return;
+    var isOpen = false, lastTrigger = null;
+    function close(restoreFocus) {
+        if (!isOpen) return;
+        isOpen = false;
+        body.classList.remove("admin-nav-open", "admin-drawer-open");
+        btns.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+        if (restoreFocus && lastTrigger) lastTrigger.focus();
+    }
+    function open(trigger) {
+        isOpen = true; lastTrigger = trigger;
+        body.classList.add("admin-nav-open", "admin-drawer-open");
+        btns.forEach(function (b) { b.setAttribute("aria-expanded", "true"); });
+        var first = sidebar.querySelector(".admin-drawer-close");
+        if (first) first.focus({ preventScroll: true });
+    }
+    btns.forEach(function (b) { b.addEventListener("click", function () { if (isOpen) close(true); else open(b); }); });
+    backdrop.addEventListener("click", function () { close(true); });
+    sidebar.querySelectorAll(".admin-drawer-close").forEach(function (b) { b.addEventListener("click", function () { close(true); }); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && isOpen) close(true); });
+    sidebar.addEventListener("click", function (e) { if (e.target.closest("a")) close(false); });
+    window.matchMedia("(min-width: 1024px)").addEventListener("change", function (e) { if (e.matches) close(false); });
+})();

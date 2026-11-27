@@ -13,8 +13,9 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.platform.schemas.auth import clean_name
 from app.modules.client.models.client import Client
-from app.modules.client.schemas.client import ContactInformationUpdate, PersonalInformationUpdate
+from app.modules.client.schemas.client import ContactInformationUpdate
 from app.modules.staff.models.staff import Staff, StaffRole
 from app.platform.models.auth import AccountType, AuthAccount, AuthRefreshToken
 from app.platform.models.case_workflow import CaseAssignment
@@ -138,18 +139,22 @@ def change_staff_role(db: Session, actor_id: str, staff: Staff, role_code: str) 
 
 
 def update_client(db: Session, actor_id: str, client: Client, first_name: str, last_name: str, phone: str) -> str | None:
-    """Same rules as the client's own profile page."""
+    """Checks only the three fields the admin form sends (name rule as sign-up, phone rule as the client's contact page).
+    The client's full taxpayer schema isn't used: it requires fields (gender, occupation) this form doesn't have."""
     try:
-        personal = PersonalInformationUpdate(first_name=first_name, last_name=last_name or None,
-                                             date_of_birth=client.date_of_birth)
+        first = clean_name(first_name, "First name", required=True)
+    except ValueError as exc:
+        return str(exc)
+    try:
+        last = clean_name(last_name, "Last name", required=False)
+    except ValueError as exc:
+        return str(exc)
+    try:
         contact = ContactInformationUpdate(phone=phone)
-    except ValidationError as exc:
-        # Same wording as the client's own profile page (see the validation handler in main.py)
-        field = exc.errors()[0]["loc"][-1]
-        return {"first_name": "Please enter a first name.", "last_name": "Please enter a valid last name.",
-                "phone": "Please enter a valid phone number."}.get(field, "Please check the details you entered.")
+    except ValidationError:
+        return "Please enter a valid phone number."
     old = {"first_name": client.first_name, "last_name": client.last_name, "phone": client.phone}
-    client.first_name, client.last_name, client.phone = personal.first_name, personal.last_name, contact.phone
+    client.first_name, client.last_name, client.phone = first, last, contact.phone
     new = {"first_name": client.first_name, "last_name": client.last_name, "phone": client.phone}
     if new != old:
         _audit(db, actor_id, "client_updated", "client", client.id, old, new)

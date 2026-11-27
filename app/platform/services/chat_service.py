@@ -28,6 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from app.platform.services.storage_service import content_problem
 from app.core.config import settings
 from app.core.files import mime_for
 from app.modules.admin.models.admin import Admin
@@ -255,6 +256,9 @@ def _validate_files(files: list[UploadFile]) -> list[tuple[UploadFile, bytes, st
         data = f.file.read(limit + 1)  # never pull more than the limit into memory
         if len(data) > limit:
             raise _fail(status.HTTP_400_BAD_REQUEST, f"{f.filename} is larger than {settings.MAX_UPLOAD_SIZE_MB} MB.")
+        problem = content_problem(data, ext, f.filename)  # empty or not really that type (FIX-23)
+        if problem:
+            raise _fail(status.HTTP_400_BAD_REQUEST, problem)
         checked.append((f, data, ext))
     return checked
 
@@ -782,7 +786,10 @@ def internal_people(db: Session, v: Viewer, q: str | None = None, case_workers_o
             .filter(AuthAccount.is_active.is_(True), model.account_id != v.id)
         )
         if term:
-            query = query.filter(or_(model.first_name.ilike(term), model.last_name.ilike(term), AuthAccount.email.ilike(term)))
+            # Full name ("Rahul Verma") and the person's number (STF-00000004) find them too (FIX-08)
+            full = func.concat(model.first_name, " ", func.coalesce(model.last_name, ""))
+            query = query.filter(or_(model.first_name.ilike(term), model.last_name.ilike(term), full.ilike(term),
+                                     AuthAccount.email.ilike(term), getattr(model, number).ilike(term)))
         for person, email in query.order_by(model.first_name).limit(limit).all():
             name = " ".join(p for p in (person.first_name, person.last_name) if p)
             people.append({"account_id": person.account_id, "name": name, "initials": _initials(name),

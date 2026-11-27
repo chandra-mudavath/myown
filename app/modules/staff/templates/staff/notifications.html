@@ -2,7 +2,7 @@
 {% from "client/_icons.html" import ci %}
 {% block title %}Notifications - {{ app_name }}{% endblock %}
 {% set active_nav = 'notifications' %}
-{% set kind_tone = {'filing': 'blue', 'upload': 'green', 'reupload': 'amber', 'reply': 'coral'} %}
+{% set kind_tone = {'filing': 'blue', 'upload': 'green', 'reupload': 'amber', 'reply': 'coral', 'review': 'blue', 'assigned': 'green'} %}
 
 {% block main %}
     <div class="staff-pagehead">
@@ -33,7 +33,7 @@
                     {#- Client feedback, Oct 2026: "New" is now "Latest", "Filings" is "Registered"; Re-uploads and Replies are
                         hidden from the filters (those rows still show under All). Was:
                         [('all', 'All'), ('new', 'New'), ('filing', 'Filings'), ('upload', 'Uploads'), ('reupload', 'Re-uploads'), ('reply', 'Replies')] -#}
-                    {% for key, label in [('all', 'All'), ('new', 'Latest'), ('filing', 'Registered'), ('upload', 'Uploads')] %}
+                    {% for key, label in [('all', 'All'), ('new', 'Latest'), ('filing', 'Registered'), ('upload', 'Uploads'), ('review', 'Drafts'), ('assigned', 'Assigned to me')] %}
                     <button type="button" class="doc-filter__btn{% if loop.first %} is-active{% endif %}" data-filter="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
                         {{ label }} <span>{{ events | length if key == 'all' else new_count if key == 'new' else counts[key] }}</span>
                     </button>
@@ -71,7 +71,7 @@
                         {# <td><a class="staff-cell-link is-mono" href="/staff/cases/{{ e.filing.case_number or e.filing_id }}">{{ e.case_id }}</a></td> #}
                         <td><span class="staff-stage-pill tone-{{ kind_tone[e.kind] }}">{{ 'Registered' if e.kind == 'filing' else e.label }}</span></td>
                         <td class="notif-when">
-                            {% if e.is_new %}<span class="notif-dot" aria-label="Latest"></span>{% endif %}
+                            {% if e.is_new %}<span class="notif-dot" role="img" aria-label="Latest"></span>{% endif %}
                             <span class="staff-cell-muted">{{ e.time }}</span>
                         </td>
                         <td class="notif-detail" title="{{ e.detail }}">{{ e.detail }}</td>

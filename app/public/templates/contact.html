@@ -23,19 +23,21 @@
     <section class="section py-16 md:py-20 bg-white">
         <div class="container xl:max-w-6xl mx-auto px-4">
             <header class="section-header about-intro">
-                <p class="eyebrow">Contact us</p>
-                <h1>Two offices, <span>one tax team</span></h1>
-                <p>Reach us in the United States or India. Whichever office you contact, your case stays with the same team.</p>
+                <!-- <p class="eyebrow">Contact us</p> -->
+                <h1>Contact <span>Us</span></h1>
+                <p>Reach us in the United States or India. Whichever office you contact, your case handles carefully!</p>
             </header>
 
             <div class="contact-branches">
                 {% for b in branches %}
-                <article class="contact-branch contact-branch--{{ b.key }}" id="branch-{{ b.key }}">
+                {#- Corporate Office / Indian Office as a heading above each card (client feedback, Nov 2026) -#}
+                <div class="contact-branch-wrap">
+                <h2 class="contact-branch__label">{{ b.tag }}</h2>
+                <article class="contact-branch contact-branch--{{ b.key }}" id="branch-{{ b.key }}" aria-label="{{ b.tag }}">
                     <div class="contact-branch__head">
                         <img class="contact-branch__flag" src="https://flagcdn.com/w80/{{ b.flag }}.png" alt="" width="40" height="28" loading="lazy" />
                         <div>
-                            <p class="contact-branch__tag">{{ b.tag }}</p>
-                            <h2>{{ b.name }} <span>branch</span></h2>
+                            <h3>{{ b.name }}</h3>
                         </div>
                         <span class="contact-branch__cur" title="Payments to this branch are in {{ b.currency }}">{{ b.currency }}</span>
                     </div>
@@ -69,6 +71,7 @@
                     </div>
                     {% endif %}
                 </article>
+                </div>
                 {% endfor %}
             </div>
 

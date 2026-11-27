@@ -1,4 +1,5 @@
-"""Outgoing email: password reset links, staff/admin sign-in codes and HR notices.
+"""Outgoing email: password reset links, staff/admin sign-in codes, HR notices and short app notices
+(invoice ready, case assigned, website inquiry).
 
 EMAIL_BACKEND="console" writes each message to the server log instead of sending it, so local
 development and tests never send real mail. EMAIL_BACKEND="smtp" sends through SMTP_HOST.
@@ -72,6 +73,12 @@ def send_hr_notice(to: str, subject: str, greeting: str, lines: list[str], link:
     """One HR email (app/modules/hr/services/notify.py): short paragraphs, an optional button, an optional letter."""
     return send(to, subject, "hr_notice", greeting=greeting, lines=lines, link=link, letter_html=letter_html,
                 company_name=company_name, hr_email=hr_email)
+
+
+def send_notice(to: str, subject: str, lines: list[str], link: tuple[str, str] | None = None,
+                greeting: str | None = None, signoff: str | None = None) -> bool:
+    """A short notice from the app: paragraphs and an optional button (label, url)."""
+    return send(to, subject, "notice", greeting=greeting, lines=lines, link=list(link) if link else None, signoff=signoff)
 
 
 def send_login_code(to: str, code: str, purpose: str, minutes: int) -> bool:

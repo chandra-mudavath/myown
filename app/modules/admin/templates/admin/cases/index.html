@@ -29,7 +29,7 @@
                     placeholder="Search by case ID, client name..." 
                     class="admin-filter-input"
                 >
-                <select name="status" class="admin-filter-select">
+                <select name="status" class="admin-filter-select" aria-label="Stage">
                     <option value="">All Statuses</option>
                     <optgroup label="Groups">
                         {% for key, label in status_groups.items() %}<option value="{{ key }}" {% if selected_status == key %}selected{% endif %}>{{ label }} (all stages)</option>{% endfor %}

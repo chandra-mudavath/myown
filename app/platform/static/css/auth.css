@@ -41,13 +41,13 @@
     --au-text-shadow: 0 1px 2px rgba(2, 6, 23, 0.7), 0 0 12px rgba(2, 6, 23, 0.5);
     --au-star: #ffffff;
     --au-star-glow: rgba(191, 219, 254, 0.85);
-    --au-heading: "Roboto Slab", var(--font-heading);
+    --au-heading: var(--font-site);  /* the public site's face (FIX-27) */
     /* Key phrase in headings: landing-page brand blue, one step lighter so it reads on the dark photo. */
     --au-heading-accent: #3b82f6;
     background: #070d1a;
     color: var(--ink);
     color-scheme: dark;
-    font-family: var(--font-body);
+    font-family: var(--font-site);  /* same body face as the public site (FIX-27); was var(--font-body) */
     min-height: 100vh;
 }
 

@@ -84,7 +84,7 @@
                             <small class="admin-muted">{{ doc.original_filename }}</small>
                             {% if doc.rejection_reason and doc.status == 'rejected_reupload_requested' %}<small class="admin-doc-reason">Reason: {{ doc.rejection_reason }}</small>{% endif %}
                         </td>
-                        <td>{{ doc.category }}</td>
+                        <td>{{ category_labels.get(doc.category) or (doc.category or '').replace('_', ' ') }}</td>
                         <td class="admin-nowrap">{{ doc.uploaded_at.strftime('%b %d, %Y') if doc.uploaded_at else '—' }}<small class="admin-muted">by {{ doc.uploaded_by_type }}</small></td>
                         <td><span class="admin-pill admin-pill--{{ doc_tone.get(doc.status, 'slate') if doc.is_latest else 'slate' }}">{{ doc_label.get(doc.status, doc.status) if doc.is_latest else 'Older version' }}</span></td>
                         <td>
@@ -178,6 +178,27 @@
             <button type="submit" class="admin-filter-btn">Assign</button>
         </form>
         <p class="admin-form-hint admin-team-hint">One person per role: assigning someone to a role that's taken replaces the current holder. Assigned staff are added to the case's client conversation.</p>
+    </section>
+
+    {#- WF-09: the Estimated Tax Summary the preparer published, exactly as the client sees it (read-only) -#}
+    <section class="admin-section" id="tax-summary" aria-labelledby="taxsum-title">
+        <div class="admin-section-heading">
+            <div><span class="admin-kicker">As the client sees it</span><h2 id="taxsum-title">Estimated tax summary</h2></div>
+        </div>
+        {% if tax_summary %}
+        <div class="admin-table-panel">
+            <table class="admin-table admin-table--money">
+                <thead><tr><th>Refund / (Due)</th><th>Before planning</th><th>After planning</th><th>Benefits</th></tr></thead>
+                <tbody>
+                    {% for r in tax_summary.rows %}<tr><td>{{ r.label }}</td><td>{{ r.before | signed_money }}</td><td>{{ r.after | signed_money }}</td><td>{{ r.benefit | signed_money }}</td></tr>{% endfor %}
+                    <tr><td><strong>Total</strong></td><td><strong>{{ tax_summary.total.before | signed_money }}</strong></td><td><strong>{{ tax_summary.total.after | signed_money }}</strong></td><td><strong>{{ tax_summary.total.benefit | signed_money }}</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="admin-muted" style="margin-top:8px;">Last updated {{ tax_summary.updated_at.strftime('%b %d, %Y') }}. The case's Preparer, Reviewer or Manager changes it from the staff portal.</p>
+        {% else %}
+        <p class="admin-muted">Not entered yet. The case's Preparer, Reviewer or Manager adds it from the staff portal.</p>
+        {% endif %}
     </section>
 
     <section class="admin-section" aria-labelledby="billing-title">

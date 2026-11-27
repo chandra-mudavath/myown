@@ -29,6 +29,9 @@
 
             <form method="post" action="/admin/clients/{{ client.id }}/edit" class="admin-form admin-edit-row">
                 <h4>Edit details</h4>
+                {% set edit_error = request.query_params.get('edit_error') %}{% set edit_saved = request.query_params.get('edit_saved') %}
+                {% if edit_error %}<div class="alert alert--error admin-alert" role="alert">{{ edit_error }}</div>{% endif %}
+                {% if edit_saved %}<div class="alert alert--success admin-alert" role="status">{{ edit_saved }}</div>{% endif %}
                 <div class="admin-edit-row__fields">
                     <div class="modal-form-group">
                         <label for="first_name">First name</label>

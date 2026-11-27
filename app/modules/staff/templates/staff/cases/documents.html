@@ -35,6 +35,49 @@
         <div style="padding: 0 20px 18px;">{{ need_list(checklist) }}</div>
     </section>
 
+    {#- WF-11: final tax documents the client downloads on Final Documents -#}
+    {% set can_act_final = acting_ids is none or case.id in acting_ids %}
+    <section class="staff-panel staff-cases review-docs" id="final-docs" aria-labelledby="final-docs-title">
+        <div class="staff-cases-head">
+            <div class="staff-cases-title">
+                <h2 id="final-docs-title">Final documents for the client</h2>
+                <span class="staff-count-chip">{{ final_docs | length }}</span>
+            </div>
+        </div>
+        {% if request.query_params.get('saved') == 'final' %}<p class="alert alert--success" role="status" style="margin: 0 1.25rem 1rem;">Uploaded. The client can download it on Final Documents now.</p>{% endif %}
+        {% if error == 'final_kind' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Choose which document this is.</p>{% endif %}
+        {% if error == 'final_file' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Choose a file to upload.</p>{% endif %}
+        {% if error == 'final_type' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">{{ request.query_params.get('detail') or "That file can't be uploaded. Use a PDF, PNG or JPG file." }}</p>{% endif %}
+        {% if can_act_final %}
+        <form class="review-docs__upload" method="post" action="/staff/cases/{{ case.id }}/final-documents" enctype="multipart/form-data">
+            <label><span>Document</span><select class="staff-input" name="kind" required>
+                <option value="">Choose…</option>
+                {% for title, text in final_kinds %}<option value="{{ title }}">{{ title }}</option>{% endfor %}
+            </select></label>
+            <label><span>File</span><input class="staff-input" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg" /></label>
+            <button type="submit" class="staff-btn staff-btn--primary">{{ ci("upload", "ci ci--sm") }} Upload for the client</button>
+        </form>
+        {% endif %}
+        {% if final_docs %}
+        <ul class="review-docs__list">
+            {% for d in final_docs %}
+            <li class="review-docs__item tone-green">
+                <div class="review-docs__top">
+                    <div>
+                        <strong>{{ d.document_name }}</strong>
+                        <span class="staff-cell-muted">{{ d.document_number }} · v{{ d.version }} · uploaded {{ d.uploaded_at.strftime('%b %d, %Y · %H:%M') }}</span>
+                    </div>
+                    <span class="staff-stage-pill tone-green">Shared with the client</span>
+                    <a class="staff-row-action" href="/staff/cases/{{ case.id }}/documents/{{ d.id }}/file" target="_blank" rel="noopener">{{ ci("eye", "ci ci--sm") }} View</a>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="staff-cell-muted" style="margin: 0 1.25rem 1rem;">Nothing uploaded yet. Upload the filed return, the IRS e-file acceptance and the other final copies here once the return is filed.</p>
+        {% endif %}
+    </section>
+
     <section class="staff-panel staff-cases review-docs" id="review-docs" aria-labelledby="review-docs-title">
         <div class="staff-cases-head">
             <div class="staff-cases-title">
@@ -42,12 +85,17 @@
                 <span class="staff-count-chip">{{ review_docs | length }}</span>
             </div>
         </div>
+        {% set can_act = acting_ids is none or case.id in acting_ids %}
+        {% if error == 'team' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Only the case team or a Manager can change this case.</p>{% endif %}
+        {% if error == 'review_type' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">{{ request.query_params.get('detail') or "That file can't be sent. Send a PDF, PNG or JPG file." }}</p>{% endif %}
+        {% if not can_act %}<p class="staff-cell-muted" style="margin: 0 1.25rem 1rem;">You can read this case. Only its case team or a Manager can send documents, approve, reject or comment.</p>{% else %}
         <form class="review-docs__upload" method="post" action="/staff/cases/{{ case.id }}/review-documents" enctype="multipart/form-data">
             <label><span>Document name</span><input class="staff-input" name="document_name" maxlength="120" placeholder="e.g. Draft Form 1040 (2025)" /></label>
             <label><span>File</span><input class="staff-input" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg" /></label>
             <label class="review-docs__note"><span>Note to client <em>optional</em></span><input class="staff-input" name="note" maxlength="2000" placeholder="e.g. Please check your income on page 1." /></label>
             <button type="submit" class="staff-btn staff-btn--primary">{{ ci("upload", "ci ci--sm") }} Send to client</button>
         </form>
+        {% endif %}
         {% if error == 'review_file' %}<p class="doc-reject__error" style="margin: 0 1.25rem 1rem;">Choose a file to send.</p>{% endif %}
         {% if review_docs %}
         <ul class="review-docs__list">
@@ -73,7 +121,7 @@
                     {% endfor %}
                 </ol>
                 {% endif %}
-                {% if d.status == 'client_rejected' %}
+                {% if d.status == 'client_rejected' and can_act %}
                 <form class="review-docs__upload review-docs__upload--again" method="post" action="/staff/cases/{{ case.id }}/review-documents" enctype="multipart/form-data">
                     <input type="hidden" name="document_group_id" value="{{ d.document_group_id }}" />
                     <input type="hidden" name="document_name" value="{{ d.document_name }}" />
@@ -191,7 +239,7 @@
                                         data-url="{{ d.url }}" data-kind="{{ d.kind }}" data-name="{{ d.name }}" data-file="{{ d.filename }}"
                                         title="Preview" aria-label="Preview {{ d.name }}">{{ ci("eye", "ci ci--sm") }}</button>
                                 <a class="doc-act" href="{{ d.url }}?download=1" download title="Download" aria-label="Download {{ d.name }}">{{ ci("download", "ci ci--sm") }}</a>
-                                {% if not d.is_old %}
+                                {% if not d.is_old and can_act %}
                                 <form method="post" action="/staff/cases/{{ case.id }}/documents/{{ d.id }}/review">
                                     <input type="hidden" name="action" value="accept" />
                                     <button type="submit" class="doc-act doc-act--approve" {% if d.status_key == 'accepted' %}disabled{% endif %}
@@ -250,11 +298,13 @@
             </header>
             <ol class="doc-thread" data-thread-list></ol>
             <p class="doc-thread__empty staff-cell-muted" data-thread-empty hidden>No comments yet. Anything you write here is shown to the client on their Documents page.</p>
+            {% if can_act %}
             <label for="thread-body">Reply to the client</label>
             <textarea id="thread-body" name="body" rows="3" required maxlength="2000" placeholder="Write a message the client will see…"></textarea>
+            {% endif %}
             <div class="doc-dialog__foot">
                 <button type="button" class="staff-btn staff-btn--ghost" data-dialog-close>Close</button>
-                <button type="submit" class="staff-btn staff-btn--primary">{{ ci("send", "ci ci--sm") }} Send</button>
+                {% if can_act %}<button type="submit" class="staff-btn staff-btn--primary">{{ ci("send", "ci ci--sm") }} Send</button>{% endif %}
             </div>
         </form>
     </dialog>

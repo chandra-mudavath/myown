@@ -70,7 +70,7 @@
                     <span class="cx-badge cx-badge--pending cx-badge--plain">{{ dashboard.stages_pct }}%</span>
                 </div>
                 <div style="padding: 0.9rem 1.35rem 0.2rem;">
-                    <div class="cx-progress" role="progressbar" aria-valuenow="{{ dashboard.stages_pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ dashboard.stages_pct }}%"></span></div>
+                    <div class="cx-progress" role="progressbar" aria-label="Filing progress" aria-valuenow="{{ dashboard.stages_pct }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ dashboard.stages_pct }}%"></span></div>
                 </div>
                 {%- set ns = namespace(current_marked=false) -%}
                 <ol class="cx-stages">

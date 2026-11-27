@@ -24,6 +24,25 @@ REVIEW_STATUS = {
 }
 
 
+# Final tax documents the team uploads once the return is filed (client decision, Nov 2026: WF-11). The client
+# downloads them on Final Documents. Each kind is one document group, so a corrected upload is its next version.
+FINAL_CATEGORY = "Final_Documents"
+FINAL_KINDS = [
+    ("Federal return (Form 1040)", "Complete filed copy with all schedules"),
+    ("State return", "Filed copy for each state you filed in"),
+    ("IRS e-file acceptance", "Confirmation that the IRS accepted your return"),
+    ("Signed Form 8879", "Your e-file signature authorization"),
+    ("FBAR confirmation", "FinCEN BSA e-filing receipt, if applicable"),
+]
+
+
+def final_documents(db: Session, filing_id: str) -> list[FilingDocument]:
+    """Current version of each final document for a filing, oldest first."""
+    return (db.query(FilingDocument)
+            .filter(FilingDocument.filing_id == filing_id, FilingDocument.category == FINAL_CATEGORY, FilingDocument.is_latest.is_(True))
+            .order_by(FilingDocument.uploaded_at).all())
+
+
 def _full_name(person) -> str:
     return " ".join(p for p in (person.first_name, person.last_name) if p) or "Unknown"
 

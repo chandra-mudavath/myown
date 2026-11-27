@@ -6,6 +6,7 @@ from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, File, Reque
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.platform.schemas.auth import clean_name
 from app.modules.client.api.dashboard import client_shell_context, resolve_tax_year
 from app.core.config import settings
 from app.core.database import get_db
@@ -20,7 +21,7 @@ from app.modules.client.schemas.tax_filing import TaxFilingCreate
 from app.platform.services import chat_service, email_change, intake, payments, razorpay_api, referrals, stripe_api, tax_summary, fx_rates
 from app.platform.models.auth import AuthAccount
 from app.platform.services.catalog import case_document_types, document_categories, open_tax_years, tax_types
-from app.platform.services.document_review import (REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
+from app.platform.services.document_review import (FINAL_CATEGORY, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
                                                    store_upload)
 from app.platform.services.storage_service import generate_uuid, save_document_file
 
@@ -315,7 +316,7 @@ async def client_documents_page(
             docs = (
                 db.query(FilingDocument)
                 .filter(FilingDocument.filing_id == filing.id, FilingDocument.is_latest == True,
-                        FilingDocument.category != REVIEW_CATEGORY)  # those are on Review Documents
+                        FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY)))  # on Review Documents / Final Documents
                 .order_by(FilingDocument.uploaded_at.desc())
                 .all()
             )
@@ -795,8 +796,18 @@ async def client_save_bank_details(account: ClientAccount, db: Session = Depends
             err = "Fill in the bank name, account type and account holder name."
         elif len(routing) != 9:
             err = "The routing number (electronic) must be 9 digits."
+        elif (3 * sum(int(routing[i]) for i in (0, 3, 6)) + 7 * sum(int(routing[i]) for i in (1, 4, 7))
+              + sum(int(routing[i]) for i in (2, 5, 8))) % 10:  # ABA check digit (FIX-21)
+            err = "That routing number isn't valid. Check it on a cheque or your bank's website."
         elif not 4 <= len(number) <= 17:
             err = "The account number must be 4 to 17 digits."
+        else:
+            try:  # account holder: the sign-up name rule, 100 characters at most (FIX-17)
+                clean_name(holder_name, "Account holder name", required=True)
+                if len(" ".join(holder_name.split())) > 100:
+                    err = "The account holder name can be at most 100 characters."
+            except ValueError as e:
+                err = str(e)
         if err:
             return RedirectResponse(f"/client/bank-details?{urlencode({'error': err})}", status_code=status.HTTP_303_SEE_OTHER)
         data.update(bank_name=bank_name.strip()[:120], account_type=account_type, routing_number=routing, account_number=number,
@@ -835,6 +846,9 @@ async def client_review_decision(doc_id: str, account: ClientAccount, db: Sessio
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
     if action not in ("approve", "reject"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown action.")
+    if doc.status != "client_review_pending":  # already decided (e.g. from another tab) (WF-03)
+        decided = "approved" if doc.status == "client_approved" else "rejected"
+        return RedirectResponse(f"/client/review-documents?decided={decided}#rd-{doc_id}", status_code=status.HTTP_303_SEE_OTHER)
     comment = comment.strip()
     if action == "reject" and not comment:
         return RedirectResponse(f"/client/review-documents?error={doc_id}#rd-{doc_id}", status_code=status.HTTP_303_SEE_OTHER)
@@ -887,7 +901,10 @@ async def client_save_efile_authorization(request: Request, account: ClientAccou
 
 @router.get("/final-documents", response_class=HTMLResponse, name="client_final_documents")
 async def client_final_documents(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
-    return _render_client_section("client/final_documents.html", request, account, db, tax_year, "final_documents")
+    def extra(client, filing):  # what the tax team uploaded (WF-11); was a fixed "Not available yet" list
+        docs = final_documents(db, filing.id) if filing else []
+        return {"final_docs": {d.document_name: d for d in docs}, "final_kinds": FINAL_KINDS}
+    return _render_client_section("client/final_documents.html", request, account, db, tax_year, "final_documents", extra=extra)
 
 
 @router.get("/update-stage", response_class=HTMLResponse, name="client_update_stage")

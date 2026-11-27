@@ -6,7 +6,7 @@ Details, from their profile, so staff see it in Registered as before. Tax Notes 
 "Documents we need from you" checklist.
 """
 import re as _re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy.orm import Session
@@ -208,6 +208,22 @@ def _date(form, name: str) -> str:
     return value if _DATE.match(value) else ""
 
 
+def _birth_date_problem(value: str) -> str | None:
+    """A date of birth can't be in the future or more than 120 years ago (FIX-19)."""
+    if not value:
+        return None
+    try:
+        born = date.fromisoformat(value)
+    except ValueError:
+        return "Enter the date of birth as a date."
+    today = date.today()
+    if born > today:
+        return "Enter the date of birth (it can't be in the future)."
+    if (today.year - born.year) > 120:
+        return "Check the date of birth: it is more than 120 years ago."
+    return None
+
+
 def _yes_no(form, name: str) -> str:
     return _pick(form, name, ("yes", "no"))
 
@@ -265,6 +281,9 @@ def _names(form, first_field: str, last_field: str, max_length: int, who: str) -
     first, last = _clean(form, first_field, max_length), _clean(form, last_field, max_length)
     if not first or not last:
         return first, last, f"Enter {who} first and last name."
+    # Too long is refused, not silently cut short (FIX-17)
+    if any(len(_clean(form, f, 10_000)) > max_length for f in (first_field, last_field)):
+        return first, last, f"Names can be at most {max_length} characters."
     try:
         return (clean_name(first, f"{who.capitalize()} first name", required=True),
                 clean_name(last, f"{who.capitalize()} last name", required=True), None)
@@ -290,6 +309,9 @@ def spouse_from_form(form, saved: dict | None) -> tuple[dict, str | None]:
     kind, number, err = _tax_id(form, "spouse_id", "spouse_id_number", (saved or {}).get("spouse"), "your spouse's")
     if err:
         return {}, err
+    err = _birth_date_problem(_date(form, "spouse_dob"))  # FIX-19
+    if err:
+        return {}, f"Spouse: {err[0].lower()}{err[1:]}"
     return {"married": "yes", "filing": _pick(form, "filing", MARITAL_FILING) or "jointly",
             "spouse": {"first_name": first, "last_name": last, "date_of_birth": _date(form, "spouse_dob"),
                        "id_type": kind, "id_number": number, "email": spouse_email,
@@ -303,6 +325,9 @@ def dependent_from_form(form) -> tuple[dict, str | None]:
     months = _clean(form, "dep_months", 2)
     if months and not (months.isdigit() and 0 <= int(months) <= 12):
         return {}, "Months lived with you must be between 0 and 12."
+    err = _birth_date_problem(_date(form, "dep_dob"))  # FIX-19
+    if err:
+        return {}, err
     # SSN / ITIN number required for those ID types (client feedback, Nov 2026)
     kind, number, err = _tax_id(form, "dep_id", "dep_id_number", None, "the dependent's")
     if err:

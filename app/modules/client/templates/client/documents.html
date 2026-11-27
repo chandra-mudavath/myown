@@ -219,7 +219,7 @@
                         <td>
                             <div class="cx-table__actions">
                                 <a class="cx-btn cx-btn--sm cx-btn--ghost" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" target="_blank" rel="noopener">{{ ci("eye", "ci ci--sm") }} View</a>
-                                <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" download>{{ ci("download", "ci ci--sm") }}</a>
+                                <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" download aria-label="Download {{ doc.original_filename }}" title="Download">{{ ci("download", "ci ci--sm") }}</a>
                             </div>
                         </td>
                     </tr>

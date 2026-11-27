@@ -1,6 +1,7 @@
-{#- HR page header: breadcrumb and theme toggle. Set `crumb` in the page. -#}
+{#- HR page header: menu button (phones and tablets), breadcrumb and theme toggle. Set `crumb` in the page. -#}
 <header class="admin-header">
     <div class="admin-header-brand">
+        <button class="admin-icon-button admin-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar" title="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <span class="admin-mark">CT</span>
         <span>{{ app_name }} / HR{% if crumb %} / {{ crumb }}{% endif %}</span>
     </div>

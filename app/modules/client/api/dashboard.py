@@ -13,7 +13,7 @@ from app.platform.models.filing_document import FilingDocument
 from app.platform.models.lookups import CaseStage
 from app.platform.models.tax_filing import TaxFiling
 from app.platform.services import intake
-from app.platform.services.catalog import case_stages, default_tax_year, open_tax_years
+from app.platform.services.catalog import case_stages, default_tax_year, open_tax_years, stage_labels
 
 router = APIRouter(prefix="/client", tags=["client-dashboard"])
 
@@ -134,6 +134,14 @@ _STATUS_LABEL = {
 }
 
 
+def _status_label(db: Session, code: str | None) -> str:
+    """What the client reads for a filing's status. Workflow stages (docs_pending, preparation…) use the stage's
+    name from Settings; before this only six codes had labels and the rest showed raw (WF-02)."""
+    if not code:
+        return ""
+    return _STATUS_LABEL.get(code) or stage_labels(db).get(code) or code.replace("_", " ").title()
+
+
 @router.get("/years", response_class=HTMLResponse, name="select_year_page")
 def select_year_page(
     request: Request,
@@ -160,7 +168,7 @@ def select_year_page(
                 {
                     "year": filing.tax_year,
                     "filing_type": filing.filing_type,
-                    "status": _STATUS_LABEL.get(filing.status, filing.status),
+                    "status": _status_label(db, filing.status),
                     "status_key": "complete" if filing.status == "complete" else "progress",
                     "filed_date": f"{filing.created_at:%B} {filing.created_at.day}, {filing.created_at:%Y}",
                 }
@@ -278,7 +286,7 @@ def client_dashboard(
             "case_id": filing_record.get_case_id(db),
             "tax_year": filing_record.tax_year,
             "filing_type": filing_record.filing_type,
-            "status": _STATUS_LABEL.get(filing_record.status, filing_record.status),
+            "status": _status_label(db, filing_record.status),
             "created_date": filing_created,
             "last_updated": filing_updated,
             "completed_sections": completed_sections,

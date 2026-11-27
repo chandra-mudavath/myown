@@ -32,6 +32,8 @@
     /* Typography */
     --font-body:      "Inter", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-heading:   "Inter", "Space Grotesk", sans-serif;
+    /* Public site and sign-in pages: one face for body and headings (FIX-27) */
+    --font-site:      "Roboto Slab", Georgia, serif;
     --font-mono:      "JetBrains Mono", monospace;
     --font-size-base: 1rem;
     --font-size-sm:   0.875rem;

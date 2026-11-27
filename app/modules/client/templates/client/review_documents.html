@@ -87,6 +87,10 @@
         {#- Documents the tax team filled in and sent for approval (client feedback, Oct 2026).
             Approve, or reject with a comment; the team sees the comment and uploads a corrected version. -#}
         {% set rdocs = review_docs | default([]) %}
+        {% set decided = request.query_params.get('decided') %}
+        {% if decided in ('approved', 'rejected') %}
+        <div class="cx-card__body" style="padding-bottom:0;"><div class="cx-alert cx-alert--error" role="alert">{{ ci("alert") }}<p>You already {{ decided }} this document, so nothing was changed. If something is wrong, message your tax team.</p></div></div>
+        {% endif %}
         {% if review_saved %}
         <div class="cx-card__body" style="padding-bottom:0;"><div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>{{ "Thanks! You approved the document." if review_saved == "approved" else "Your comments were sent to your tax team. They will upload a corrected version." }}</p></div></div>
         {% endif %}

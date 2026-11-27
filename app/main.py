@@ -47,12 +47,12 @@ error_handlers.register(app)
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",            # browsers never guess a file's type
     "X-Frame-Options": "SAMEORIGIN",                # no framing by other sites (document previews are same-site)
-    # Only our own site plus the few outside hosts the pages use (fonts, Tailwind, flag images, the footer map,
+    # Only our own site plus the few outside hosts the pages use (fonts, flag images, the footer map,
     # and Razorpay's Checkout window for Pay in INR: its script, its frames and the calls it makes).
     # 'unsafe-inline' stays until the inline <script> blocks and onclick= handlers move into .js files.
     "Content-Security-Policy": "; ".join([
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://checkout.razorpay.com",
+        "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",  # Tailwind is a local file now (FIX-29)
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https://flagcdn.com https://cdn.razorpay.com",

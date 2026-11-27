@@ -16,6 +16,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from sqlalchemy.orm import Session
 
+from app.platform.schemas.auth import clean_name
+from app.platform.services import email_check
 from app.core.templates import plain_number, templates
 from app.modules.hr.models.records import HrDocument
 from app.modules.hr.services import hr_settings, people, time_off
@@ -231,6 +233,9 @@ def defaults(db: Session, kind: Kind, staff: Staff | None, prefill: dict | None 
     return {f.key: str(data.get(f.key, "") or "") for f in kind.fields}
 
 
+SALARY_MAX = Decimal("10000000")  # 1,00,00,000 a month
+
+
 def _clean(kind: Kind, form: dict) -> tuple[dict, str | None]:
     data = {}
     for f in kind.fields:
@@ -250,8 +255,27 @@ def _clean(kind: Kind, form: dict) -> tuple[dict, str | None]:
         if value and f.kind == "select" and value not in {o[0] for o in f.options}:
             return data, f"Choose {f.label.lower()}."
         data[f.key] = value
-    if kind.code == "OFFER" and "@" not in data.get("candidate_email", ""):
-        return data, "Enter the candidate's email address."
+    # Salaries: above zero and not absurd (FIX-22: a typo of extra zeros went straight into a letter)
+    for key, value in data.items():
+        if value and "salary" in key:
+            amount = _dec(value)
+            if amount <= 0 and key != "previous_salary":
+                return data, "Enter a monthly salary above zero."
+            if amount > SALARY_MAX:
+                return data, "Check the monthly salary: it is more than 1,00,00,000."
+    if kind.code == "OFFER":
+        # Candidate name: the sign-up name rule (FIX-17); email: the sign-up email check (FIX-18)
+        try:
+            name = clean_name(data.get("candidate_name", ""), "Candidate name", required=True)
+        except ValueError as e:
+            return data, str(e)
+        if len(name) > 50:
+            return data, "Candidate name can be at most 50 characters."
+        data["candidate_name"] = name
+        email, err = email_check.clean(data.get("candidate_email", ""))
+        if err:
+            return data, err if data.get("candidate_email") else "Enter the candidate's email address."
+        data["candidate_email"] = email
     return data, None
 
 

@@ -44,7 +44,7 @@ from app.platform.models.tax_filing import TaxFiling
 from app.platform.services import case_actions, razorpay_api, stripe_api
 from app.platform.services.catalog import case_stages
 from app.platform.services.storage_provider import storage_provider
-from app.platform.services.storage_service import generate_uuid, sanitize_filename
+from app.platform.services.storage_service import content_problem, generate_uuid, sanitize_filename
 
 CENT = Decimal("0.01")
 OPEN = ("issued", "partially_paid")
@@ -153,7 +153,7 @@ def advance_case_if_paid(db: Session, inv: Invoice, actor_account_id: str | None
 def client_billing(db: Session, client_id: str, filing: TaxFiling | None) -> dict:
     """Open invoices with balances, and every payment, for one client's filing."""
     if not filing or filing.client_id != client_id:
-        return {"open_invoices": [], "amount_due": Decimal("0.00"), "payments": [], "has_pending": False}
+        return {"open_invoices": [], "amount_due": Decimal("0.00"), "payments": [], "has_pending": False, "paid_invoices": []}
     invoices = (db.query(Invoice).filter(Invoice.case_id == filing.id, Invoice.client_id == client_id, Invoice.status.in_(OPEN))
                 .order_by(Invoice.invoice_date, Invoice.created_at).all())
     open_invoices = [{"invoice": i, "balance": balance(db, i)} for i in invoices]
@@ -166,8 +166,12 @@ def client_billing(db: Session, client_id: str, filing: TaxFiling | None) -> dic
     advance_pending = any(p.status == "pending" and not p.invoice_id and p.gateway == "manual" for p, _ in payments)
     for row in open_invoices:
         row["pending"] = row["invoice"].id in pending_invoice_ids
+    # Invoices already paid in full: the page says so instead of "No invoice yet" (WF-07)
+    paid_invoices = (db.query(Invoice).filter(Invoice.case_id == filing.id, Invoice.client_id == client_id, Invoice.status == "paid")
+                     .order_by(Invoice.invoice_date).all())
     return {
         "open_invoices": open_invoices,
+        "paid_invoices": paid_invoices,
         "amount_due": sum((r["balance"] for r in open_invoices), Decimal("0.00")),
         "payments": [{"payment": p, "invoice": i, "status_label": _client_status(p),
                       "method_label": METHOD_LABELS.get(p.payment_method, p.payment_method.replace("_", " ").title())}
@@ -227,8 +231,9 @@ def _save_proof(file: UploadFile, client_id: str, label: str) -> tuple[str, str,
     data = file.file.read(settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
     if len(data) > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
         return f"The proof file is larger than {settings.MAX_UPLOAD_SIZE_MB} MB."
-    if not data:
-        return "The proof file is empty."
+    problem = content_problem(data, ext)  # empty or not really that type (FIX-23)
+    if problem:
+        return "The proof file: " + problem
     key = str(Path(settings.PAYMENT_PROOFS_DIR) / client_id / f"{label}_{generate_uuid()[:8]}{ext}")
     path = storage_provider.save(io.BytesIO(data), key, content_type=PROOF_TYPES[ext])  # encrypted at rest, like documents
     return path, sanitize_filename(file.filename or f"proof{ext}")[:255], PROOF_TYPES[ext]
@@ -258,6 +263,8 @@ def submit_manual(db: Session, account_id: str, client_id: str, invoice_id: str,
             return "Nothing is due on this invoice."
         amount = _pay_amount(pay_amount, due)
     else:
+        if _paid_in_full(db, filing):
+            return "Your invoice for this tax year is paid in full, so there's nothing to pay."
         amount = _advance_amount(pay_amount)
     if isinstance(amount, str):
         return amount
@@ -301,6 +308,14 @@ def _locked_invoice(db: Session, invoice_id: str) -> Invoice | None:
     return db.query(Invoice).filter(Invoice.id == invoice_id).with_for_update().first()
 
 
+def _paid_in_full(db: Session, filing: TaxFiling | None) -> bool:
+    """The case has invoices and none is still open (all paid): advance payments are for before the invoice (WF-07)."""
+    if not filing:
+        return False
+    rows = [s for (s,) in db.query(Invoice.status).filter(Invoice.case_id == filing.id, Invoice.status != "void", Invoice.status != "draft")]
+    return bool(rows) and all(s == "paid" for s in rows)
+
+
 def _what_to_pay(db: Session, client_id: str, invoice_id: str, pay_amount: str,
                  filing: TaxFiling | None) -> tuple[Invoice | None, Decimal | None, str | None]:
     """The invoice being paid (None: an advance payment on `filing`) and the USD amount, or an error message."""
@@ -315,6 +330,8 @@ def _what_to_pay(db: Session, client_id: str, invoice_id: str, pay_amount: str,
             return None, None, "Nothing is due on this invoice."
         amount = _pay_amount(pay_amount, due)
     else:
+        if _paid_in_full(db, filing):
+            return "Your invoice for this tax year is paid in full, so there's nothing to pay."
         amount = _advance_amount(pay_amount)
     if isinstance(amount, str):
         return None, None, amount

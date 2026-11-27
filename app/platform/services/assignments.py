@@ -164,3 +164,26 @@ def unassign(db: Session, actor_id: str, assignment_id: str, case_id: str) -> st
     chat_service.sync_case_team(db, case_id)
     db.commit()
     return None
+
+
+# Who may change a case (client decision, Nov 2026): the people on its case team, and Managers.
+# Everyone else on staff can still read it from All Cases.
+TEAM_ONLY_MESSAGE = "Only the case team or a Manager can change this case."
+
+
+def can_act(db: Session, staff, case_id: str) -> bool:
+    if staff is None:
+        return False
+    if getattr(getattr(staff, "role", None), "value", staff.role) == "MANAGER":
+        return True
+    return db.query(CaseAssignment.id).filter(CaseAssignment.case_id == case_id, CaseAssignment.staff_id == staff.id,
+                                              CaseAssignment.status == "active").first() is not None
+
+
+def acting_case_ids(db: Session, staff) -> list[str] | None:
+    """Cases this person may change; None means every case (Managers)."""
+    if staff is None:
+        return []
+    if getattr(getattr(staff, "role", None), "value", staff.role) == "MANAGER":
+        return None
+    return case_ids_for(db, staff.id)

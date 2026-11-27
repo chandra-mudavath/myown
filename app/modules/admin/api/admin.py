@@ -18,8 +18,10 @@ from app.modules.hr.models.hr import HR
 from app.modules.hr.services import notify as hr_notify
 from app.modules.staff.models.staff import Staff
 from app.platform.models.tax_filing import TaxFiling
+from app.platform.services import tax_summary
 from app.platform.services.catalog import (
     case_document_types,
+    document_categories,
     case_stages,
     default_tax_year,
     open_tax_years,
@@ -363,6 +365,8 @@ def admin_case_detail(
             "case_number": filing.get_case_id(db),
             "client": client,
             "documents": documents,
+            "category_labels": document_categories(db),  # code -> name for the Category column (FIX-07)
+            "tax_summary": tax_summary.view(db, filing),  # what the preparer published for the client (WF-09)
             "invoices": list_invoices(db, case_id=filing.id),
             "team": assignments.team(db, filing.id),
             "stages": case_stages(db),
@@ -552,6 +556,15 @@ def quick_create_client(
     email, email_err = email_check.clean(email)
     if email_err:
         raise HTTPException(status_code=400, detail=email_err)
+    # Company addresses are for staff, HR and admins (sign-up turns them into internal accounts) (FIX-04)
+    from app.platform.services.auth_service import is_internal_email
+    if is_internal_email(email):
+        raise HTTPException(status_code=400, detail="Company addresses (@covrenttax.com) are for staff, HR and admins. Use the client's own email.")
+    from app.platform.schemas.auth import clean_phone
+    try:
+        phone = clean_phone(phone, required=True)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
     existing_auth = db.query(AuthAccount).filter(AuthAccount.email == email).first()
     if existing_auth:
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
@@ -616,6 +629,14 @@ def quick_create_staff(
     }
 
 
+def _refuse_duplicate_filing(db: Session, client: Client, tax_year: int) -> None:
+    """One filing per client per tax year, as in the client portal (intake.filing_for) (FIX-06)."""
+    existing = db.query(TaxFiling).filter(TaxFiling.client_id == client.id, TaxFiling.tax_year == tax_year).first()
+    if existing:
+        raise HTTPException(status_code=400, detail=f"{client.first_name} already has a {tax_year} filing ({existing.case_number}). "
+                                                    "Open that case instead of starting a new one.")
+
+
 @router.post("/quick-action/filing", response_class=JSONResponse)
 def quick_create_filing(
     account: AdminAccount,
@@ -627,6 +648,7 @@ def quick_create_filing(
     client = db.query(Client).filter(Client.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found.")
+    _refuse_duplicate_filing(db, client, tax_year)
 
     email = client.account.email if client.account else f"{client.first_name.lower()}@example.com"
 
@@ -718,6 +740,7 @@ async def quick_create_filing_with_doc(
     client = db.query(Client).filter(Client.id == client_id).first()
     if not client:
         raise HTTPException(status_code=404, detail="Client not found.")
+    _refuse_duplicate_filing(db, client, tax_year)
 
     email = client.account.email if client.account else f"{client.first_name.lower()}@example.com"
 

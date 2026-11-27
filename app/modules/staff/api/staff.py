@@ -15,7 +15,7 @@ from app.core.deps import CaseStaffAccount, StaffAccount, is_hr
 from app.modules.client.api.dashboard import _build_section_statuses
 from app.core.templates import templates
 from app.platform.models.auth import AuthAccount
-from app.platform.models.case_workflow import CaseComment, CaseStageHistory
+from app.platform.models.case_workflow import CaseAssignment, CaseComment, CaseStageHistory
 from app.modules.client.models.client import Client
 from app.platform.models.filing_document import DocumentComment, FilingDocument
 from app.modules.staff.models.staff import Staff, StaffRole
@@ -23,7 +23,7 @@ from app.platform.models.tax_filing import TaxFiling
 from app.platform.services import access_log, assignments, case_actions, intake, payments, referrals, tax_summary
 from app.platform.services.activity_feed import client_activity
 from app.platform.services.catalog import case_stages, document_categories, stage_labels
-from app.platform.services.document_review import (REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
+from app.platform.services.document_review import (FINAL_CATEGORY, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
                                                    store_upload)
 from app.platform.services.storage_service import save_profile_picture
 
@@ -52,7 +52,14 @@ def _unread_count(db: Session, staff: Staff | None) -> int:
         (db.query(func.count(TaxFiling.id)), TaxFiling.created_at),
         (db.query(func.count(FilingDocument.id)).filter(FilingDocument.uploaded_by_type == "client"), FilingDocument.uploaded_at),
         (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client", DocumentComment.kind == "reply"), DocumentComment.created_at),
+        # message sent with a corrected file (WF-05) and decisions on drafts (WF-04)
+        (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client", DocumentComment.kind == "reupload",
+                                                          ~DocumentComment.body.like("Uploaded a new version: %")), DocumentComment.created_at),
+        (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client",
+                                                          DocumentComment.kind.in_(("client_rejection", "client_approval"))), DocumentComment.created_at),
     )
+    if staff:  # cases given to this person (WF-08)
+        queries += ((db.query(func.count(CaseAssignment.id)).filter(CaseAssignment.staff_id == staff.id), CaseAssignment.assigned_at),)
     new = sum((q.filter(col > seen) if seen else q).scalar() or 0 for q, col in queries)
     # Registrations nobody is assigned to yet stay counted until they are (client feedback, Oct 2026)
     if seen:
@@ -64,7 +71,8 @@ def _unread_count(db: Session, staff: Staff | None) -> int:
 def _nav_context(db: Session, staff: Staff | None) -> dict:
     if staff and staff.role == StaffRole.HR:  # no case links or counts in an HR sidebar
         return {"stage_nav": [], "unread_count": 0, "is_hr": True}
-    return {"stage_nav": _stage_nav(db), "unread_count": _unread_count(db, staff), "is_hr": False}
+    return {"stage_nav": _stage_nav(db), "unread_count": _unread_count(db, staff), "is_hr": False,
+            "acting_ids": assignments.acting_case_ids(db, staff)}  # cases this person may change (None = all)
 
 
 def _stage_nav(db: Session) -> list[dict]:
@@ -463,6 +471,7 @@ def staff_dashboard(
             "app_name": settings.APP_NAME,
             "stage_nav": stage_nav,
             "unread_count": _unread_count(db, staff),
+            "acting_ids": assignments.acting_case_ids(db, staff),  # cases this person may move (None = all)
             "active_nav": "dashboard",
             "summary_cards": summary_cards,
             "clients": _client_rows(db, year=year, stage=stage),
@@ -755,7 +764,7 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
             # Estimated Tax Summary: entered here by a Preparer / Reviewer / Manager (client feedback, Nov 2026)
             "tax_summary": tax_summary.view(db, filing) if filing else None,
             "fee_details": tax_summary.fee_details(db, filing),
-            "can_edit_summary": tax_summary.can_edit(staff),
+            "can_edit_summary": tax_summary.can_edit(staff) and filing is not None and assignments.can_act(db, staff, filing.id),
             "summary_saved": request.query_params.get("summary_saved", ""),
             "summary_error": request.query_params.get("summary_error", ""),
             # Saved by the client on Tax Notes / Bank Details (client feedback, Oct 2026)
@@ -825,7 +834,7 @@ def staff_case_documents(
         }
         all_docs = (
             db.query(FilingDocument)
-            .filter(FilingDocument.filing_id == filing.id, FilingDocument.category != REVIEW_CATEGORY)  # review docs: own section
+            .filter(FilingDocument.filing_id == filing.id, FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY)))  # own sections
             .order_by(FilingDocument.uploaded_at.desc())
             .all()
         )
@@ -886,6 +895,8 @@ def staff_case_documents(
             "request": request,
             "account": account,
             "staff": staff,
+            "final_docs": final_documents(db, filing.id) if filing else [],
+            "final_kinds": FINAL_KINDS,
             "case": case,
             "rows": rows,
             "highlight": doc,
@@ -933,6 +944,8 @@ def staff_review_document(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
     back = f"/staff/cases/{filing_id}/documents?doc={doc_id}"
     staff = db.query(Staff).filter(Staff.account_id == account.id).first()
+    if not assignments.can_act(db, staff, filing_id):
+        return RedirectResponse(f"{back}&error=team", status_code=status.HTTP_303_SEE_OTHER)
     err = case_actions.review_document(db, d, action, reason, actor_account_id=account.id,
                                        reviewer_id=staff.id if staff else account.id, author_type="staff")
     if err == "reason":
@@ -961,21 +974,66 @@ def staff_upload_review_document(
     if not filing or not client:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
     back = f"/staff/cases/{filing_id}/documents#review-docs"
+    if not assignments.can_act(db, db.query(Staff).filter(Staff.account_id == account.id).first(), filing_id):
+        return RedirectResponse(f"/staff/cases/{filing_id}/documents?error=team#review-docs", status_code=status.HTTP_303_SEE_OTHER)
     if not file.filename:
         return RedirectResponse(f"/staff/cases/{filing_id}/documents?error=review_file#review-docs", status_code=status.HTTP_303_SEE_OTHER)
     group = document_group_id.strip() or None
     if group and not db.query(FilingDocument).filter(FilingDocument.filing_id == filing_id, FilingDocument.document_group_id == group,
                                                      FilingDocument.category == REVIEW_CATEGORY).first():
         group = None
-    doc = store_upload(db, client=client, filing=filing, file=file, category=REVIEW_CATEGORY,
-                       document_name=document_name.strip()[:120] or None, document_group_id=group,
-                       uploaded_by_type="staff", uploaded_by_id=account.id)
+    try:
+        doc = store_upload(db, client=client, filing=filing, file=file, category=REVIEW_CATEGORY,
+                           document_name=document_name.strip()[:120] or None, document_group_id=group,
+                           uploaded_by_type="staff", uploaded_by_id=account.id)
+    except HTTPException as e:  # wrong type, too big, empty… (FIX-09)
+        if e.status_code >= 500:
+            raise
+        query = urlencode({"error": "review_type", "detail": str(e.detail)[:200]})
+        return RedirectResponse(f"/staff/cases/{filing_id}/documents?{query}#review-docs", status_code=status.HTTP_303_SEE_OTHER)
     doc.status = "client_review_pending"
     db.flush()
     if note.strip():
         add_comment(db, document=doc, kind="note", body=note, author_type="staff", author_account_id=account.id)
     db.commit()
     return RedirectResponse(back, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/cases/{filing_id}/final-documents", name="staff_upload_final_document")
+def staff_upload_final_document(
+    filing_id: str,
+    account: CaseStaffAccount,
+    file: UploadFile = File(...),
+    kind: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Upload a final tax document (filed return, IRS acceptance…) for the client to download on Final Documents (WF-11).
+    Uploading the same kind again replaces it as the next version."""
+    filing = db.query(TaxFiling).filter(TaxFiling.id == filing_id).first()
+    client = db.query(Client).filter(Client.id == filing.client_id).first() if filing else None
+    if not filing or not client:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    back = f"/staff/cases/{filing_id}/documents"
+    if not assignments.can_act(db, db.query(Staff).filter(Staff.account_id == account.id).first(), filing_id):
+        return RedirectResponse(f"{back}?error=team#final-docs", status_code=status.HTTP_303_SEE_OTHER)
+    titles = [t for t, _ in FINAL_KINDS]
+    if kind not in titles:
+        return RedirectResponse(f"{back}?error=final_kind#final-docs", status_code=status.HTTP_303_SEE_OTHER)
+    if not file.filename:
+        return RedirectResponse(f"{back}?error=final_file#final-docs", status_code=status.HTTP_303_SEE_OTHER)
+    existing = next((d for d in final_documents(db, filing_id) if d.document_name == kind), None)
+    try:
+        doc = store_upload(db, client=client, filing=filing, file=file, category=FINAL_CATEGORY, document_name=kind,
+                           document_group_id=existing.document_group_id if existing else None,
+                           uploaded_by_type="staff", uploaded_by_id=account.id)
+    except HTTPException as e:
+        if e.status_code >= 500:
+            raise
+        return RedirectResponse(f"{back}?{urlencode({'error': 'final_type', 'detail': str(e.detail)[:200]})}#final-docs",
+                                status_code=status.HTTP_303_SEE_OTHER)
+    doc.status = "accepted"  # final documents need no review
+    db.commit()
+    return RedirectResponse(f"{back}?saved=final#final-docs", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/cases/{filing_id}/documents/{doc_id}/comments", name="staff_comment_document")
@@ -990,6 +1048,8 @@ def staff_comment_document(
     d = db.query(FilingDocument).filter(FilingDocument.id == doc_id, FilingDocument.filing_id == filing_id).first()
     if not d:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    if not assignments.can_act(db, db.query(Staff).filter(Staff.account_id == account.id).first(), filing_id):
+        return RedirectResponse(f"/staff/cases/{filing_id}/documents?doc={doc_id}&error=team", status_code=status.HTTP_303_SEE_OTHER)
     case_actions.comment_on_document(db, d, body, author_type="staff", actor_account_id=account.id)
     return RedirectResponse(f"/staff/cases/{filing_id}/documents?doc={doc_id}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -1037,6 +1097,9 @@ async def staff_save_tax_summary(filing_id: str, request: Request, account: Case
     filing = db.query(TaxFiling).filter(TaxFiling.id == filing_id).first()
     if not filing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    if not assignments.can_act(db, staff, filing.id):
+        query = urlencode({"summary_error": assignments.TEAM_ONLY_MESSAGE})
+        return RedirectResponse(f"/staff/cases/{filing_id}?{query}#sec-tax-summary", status_code=status.HTTP_303_SEE_OTHER)
     data, err = tax_summary.from_form(await request.form())
     if not err:
         tax_summary.save(db, filing, data, account.id)
@@ -1060,6 +1123,9 @@ def staff_move_stage(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
     # Only redirect within the staff portal
     back = next if next.startswith("/staff/") and not next.startswith("//") else "/staff/cases"
+    if not assignments.can_act(db, db.query(Staff).filter(Staff.account_id == account.id).first(), filing.id):
+        sep = "&" if "?" in back else "?"
+        return RedirectResponse(f"{back}{sep}{urlencode({'move_error': assignments.TEAM_ONLY_MESSAGE})}", status_code=status.HTTP_303_SEE_OTHER)
     err = case_actions.move_stage(db, filing, to, account.id, comment=comment)
     if err == case_actions.NOT_ASSIGNED_ERROR:
         sep = "&" if "?" in back else "?"
@@ -1067,6 +1133,22 @@ def staff_move_stage(
     if err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown stage.")
     return RedirectResponse(back, status_code=status.HTTP_303_SEE_OTHER)
+
+
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _my_assignment_events(db: Session, staff: Staff | None) -> list[dict]:
+    """Cases given to this staff member, newest first (WF-08)."""
+    if not staff:
+        return []
+    from app.platform.services.activity_feed import _with_case_details, aware
+    rows = (db.query(CaseAssignment, TaxFiling).join(TaxFiling, TaxFiling.id == CaseAssignment.case_id)
+            .filter(CaseAssignment.staff_id == staff.id).order_by(CaseAssignment.assigned_at.desc()).limit(200).all())
+    events = [{"at": aware(a.assigned_at), "kind": "assigned", "label": "Assigned to you", "filing": f,
+               "detail": f"{f.case_number} · tax year {f.tax_year}" + ("" if a.status == "active" else " (since removed)"),
+               "href": f"/staff/cases/{case_ref(f)}"} for a, f in rows]
+    return _with_case_details(db, events)
 
 
 def _notification_feed(db: Session, limit: int = 1000) -> list[dict]:
@@ -1176,14 +1258,15 @@ def staff_client_detail(client_id: str, request: Request, account: CaseStaffAcco
 def staff_notifications(request: Request, account: CaseStaffAccount, db: Session = Depends(get_db)):
     staff = db.query(Staff).filter(Staff.account_id == account.id).first()
     seen = _aware(staff.notifications_seen_at) if staff else None
-    events = _notification_feed(db)
+    events = _notification_feed(db) + _my_assignment_events(db, staff)
+    events.sort(key=lambda e: e["at"] or _EPOCH, reverse=True)
     teams = assignments.team_names(db, list({e["filing_id"] for e in events if e.get("filing_id")}))
     for e in events:
         e["assigned"] = teams.get(e.get("filing_id"), [])
         # New since the last visit, or a registration nobody has been assigned to yet: those stay
         # "Latest" until the case is assigned (client feedback, Oct 2026).
         e["is_new"] = bool(e["at"]) and (seen is None or e["at"] > seen) or (e["kind"] == "filing" and not e["assigned"] and e["filing"].status == case_actions.REGISTERED_STAGE)
-    counts = {k: sum(1 for e in events if e["kind"] == k) for k in ("filing", "upload", "reupload", "reply")}
+    counts = {k: sum(1 for e in events if e["kind"] == k) for k in ("filing", "upload", "reupload", "reply", "review", "assigned")}
     new_count = sum(1 for e in events if e["is_new"])
 
     response = templates.TemplateResponse(

@@ -30,9 +30,11 @@ document.addEventListener("DOMContentLoaded", function () {
         return optionTags(opts.tax_years.map((y) => ({ code: y, name: y })), opts.default_tax_year);
     }
 
+    let modalOpener = null;  // the shortcut button, so focus goes back to it on close (FIX-24)
     function openModal(title, contentHtml) {
         if (!modalOverlay || !modalTitle || !modalBody) return;
         shouldRefreshOnClose = false;
+        modalOpener = document.activeElement;
         modalTitle.textContent = title;
         modalBody.innerHTML = contentHtml;
         modalOverlay.removeAttribute("hidden");
@@ -43,8 +45,15 @@ document.addEventListener("DOMContentLoaded", function () {
         modalOverlay.setAttribute("hidden", "");
         if (shouldRefreshOnClose) {
             window.location.reload();
+            return;
         }
+        if (modalOpener && typeof modalOpener.focus === "function") modalOpener.focus();
     }
+
+    // Escape closes the pop-up, like the x button (FIX-24)
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && modalOverlay && !modalOverlay.hasAttribute("hidden")) closeModal();
+    });
 
     if (modalCloseBtn) {
         modalCloseBtn.addEventListener("click", closeModal);
@@ -62,11 +71,11 @@ document.addEventListener("DOMContentLoaded", function () {
             <form id="form-quick-client">
                 <div class="modal-form-group">
                     <label>First Name *</label>
-                    <input type="text" name="first_name" required pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" placeholder="John">
+                    <input type="text" name="first_name" required pattern="[A-Za-z0-9 \\-]*[A-Za-z][A-Za-z0-9 \\-]*" title="Letters, numbers, spaces and hyphens" placeholder="John">
                 </div>
                 <div class="modal-form-group">
                     <label>Last Name *</label>
-                    <input type="text" name="last_name" required pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" placeholder="Doe">
+                    <input type="text" name="last_name" required pattern="[A-Za-z0-9 \\-]*[A-Za-z][A-Za-z0-9 \\-]*" title="Letters, numbers, spaces and hyphens" placeholder="Doe">
                 </div>
                 <div class="modal-form-group">
                     <label>Email Address *</label>
@@ -130,11 +139,11 @@ document.addEventListener("DOMContentLoaded", function () {
             <form id="form-quick-staff">
                 <div class="modal-form-group">
                     <label>First Name *</label>
-                    <input type="text" name="first_name" required pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" placeholder="Jane">
+                    <input type="text" name="first_name" required pattern="[A-Za-z0-9 \\-]*[A-Za-z][A-Za-z0-9 \\-]*" title="Letters, numbers, spaces and hyphens" placeholder="Jane">
                 </div>
                 <div class="modal-form-group">
                     <label>Last Name *</label>
-                    <input type="text" name="last_name" required pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*" title="Letters, numbers and spaces" placeholder="Smith">
+                    <input type="text" name="last_name" required pattern="[A-Za-z0-9 \\-]*[A-Za-z][A-Za-z0-9 \\-]*" title="Letters, numbers, spaces and hyphens" placeholder="Smith">
                 </div>
                 <div class="modal-form-group">
                     <label>Email Address *</label>

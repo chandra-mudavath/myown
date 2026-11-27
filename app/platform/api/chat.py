@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Cookie, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -62,7 +62,8 @@ def hr_messages(request: Request, account: HrAccount, thread: str | None = None,
 
 @router.get("/client/messages", response_class=HTMLResponse, name="client_messages")
 def client_messages(request: Request, account: ClientAccount, thread: str | None = None, case: str | None = None,
-                    tax_year: str | None = None, db: Session = Depends(get_db)):
+                    tax_year: str | None = Cookie(None), db: Session = Depends(get_db)):
+    # The year the client picked comes from the cookie, like every other client page (was a query parameter) (WF-10)
     return templates.TemplateResponse(request, "client/messages.html", {
         **_chat_context(request, thread, case), **client_shell_context(db, account, tax_year), "active_nav": "messages",
     })

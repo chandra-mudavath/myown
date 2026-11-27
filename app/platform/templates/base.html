@@ -9,7 +9,6 @@
             content="{% block meta_desc %}{{ app_name }} is a secure, enterprise-grade B2B platform for end-to-end US tax preparation, filing, and compliance management.{% endblock %}"
         />
 
-        <script src="https://cdn.tailwindcss.com"></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
@@ -17,8 +16,6 @@
             rel="stylesheet"
         />
 
-        <script src="{{ asset('platform', 'js/tailwind-config.js') }}"></script>
-        
         <!-- Theme check before render to prevent flash -->
         <script src="{{ asset('platform', 'js/theme-init.js') }}"></script>
 
@@ -26,6 +23,9 @@
         <link rel="stylesheet" href="{{ asset('platform', 'css/landing.css') }}" />
         <link rel="stylesheet" href="{{ asset('platform', 'css/main.css') }}" />
         {% block styles %}{% endblock %} {% block head %}{% endblock %}
+        {#- Tailwind, built once by build_css.py (was the play CDN compiling it in every browser; FIX-29). Last in <head>,
+            where the CDN used to inject its styles, so the cascade is unchanged. -#}
+        <link rel="stylesheet" href="{{ asset('platform', 'css/tailwind.css') }}" />
     </head>
     <body class="{% block body_class %}{% endblock %}">
         {% block content %}{% endblock %}

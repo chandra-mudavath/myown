@@ -92,7 +92,12 @@
 
             {% if not cn.no_case %}
             <div class="staff-clientnav__actions">
-                {% if cn.needs_assignment %}
+                {% if not cn.needs_assignment and acting_ids is defined and not (acting_ids is none or cn.case_id in acting_ids) %}
+                <span class="staff-tip" data-tip="Only the case team or a Manager can move this case" tabindex="0">
+                    <button type="button" class="staff-btn staff-btn--primary staff-clientnav__btn" aria-disabled="true" data-update-stage
+                            aria-label="Update stage (only the case team or a Manager can move this case)">{{ ci("stage", "ci ci--sm") }} Update stage</button>
+                </span>
+                {% elif cn.needs_assignment %}
                 {#- Unassigned: the reason shows on hover instead of as text on the case page (client feedback, Nov 2026) -#}
                 <span class="staff-tip" data-tip="Unassigned filing cannot move to next stage" tabindex="0">
                     <button type="button" class="staff-btn staff-btn--primary staff-clientnav__btn" aria-disabled="true" data-update-stage
@@ -172,7 +177,7 @@
     </nav>
 
     <div class="sidebar-footer">
-        <a class="sidebar-nav-item{% if active_nav == 'profile' or (active_nav or '').startswith('my_') %} active{% endif %}" href="/staff/profile">
+        <a class="sidebar-nav-item{% if active_nav in ('profile', 'my_attendance', 'my_leaves', 'my_payslips', 'my_documents') %} active{% endif %}" href="/staff/profile">
             <span class="sidebar-nav-icon" aria-hidden="true">{{ ci("user") }}</span> Profile
         </a>
         {% if not is_hr %}

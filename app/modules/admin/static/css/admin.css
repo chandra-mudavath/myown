@@ -16,6 +16,7 @@
     --admin-shadow: 0 8px 22px -14px rgba(15, 23, 42, .28); --admin-shadow-hover: 0 14px 28px -16px rgba(15, 23, 42, .4);
     --brand: var(--p-main); --brand-dark: var(--p-dark); --brand-soft: var(--p-soft); --blue: var(--p-main);
     --accent-text: var(--p-dark);
+    --brand-fill: color-mix(in srgb, var(--p-main) 85%, #000);  /* behind white text: 4.5:1 or more (FIX-25) */
     --banner: linear-gradient(120deg, var(--p-dark) 0%, var(--p-main) 100%);
     --glow: color-mix(in srgb, var(--p-main) 60%, transparent);
     --side-bg: #fcfcfd;
@@ -34,6 +35,7 @@ html[data-theme="dark"] .admin-page {
     --brand: color-mix(in srgb, var(--p-main) 85%, #fff); --brand-dark: var(--p-main);
     --brand-soft: color-mix(in srgb, var(--p-main) 16%, transparent); --blue: var(--brand);
     --accent-text: color-mix(in srgb, var(--p-main) 45%, #fff);
+    --brand-fill: var(--p-dark);  /* the lighter dark-theme brand is too faint behind white text (FIX-25) */
     --glow: color-mix(in srgb, var(--p-main) 45%, transparent);
     --side-bg: color-mix(in srgb, var(--p-dark) 14%, #0c0d12);
     --side-line: rgba(255, 255, 255, .09);
@@ -59,11 +61,12 @@ html[data-theme="dark"] .admin-page {
 .admin-nav-item, .admin-logout button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; color: var(--side-ink); background: transparent; font: 500 .86rem var(--font-body); text-align: left; text-decoration: none; cursor: pointer; transition: background .15s, color .15s; }
 .admin-nav-item span, .admin-logout button span { width: 20px; color: currentColor; text-align: center; font-size: 1rem; }
 .admin-nav-item:hover { color: var(--side-ink); background: var(--side-hover); }
-.admin-nav-item.active { color: #fff; background: var(--brand); font-weight: 600; box-shadow: 0 8px 18px -10px var(--glow); }
+.admin-nav-item.active { color: #fff; background: var(--brand-fill); font-weight: 600; box-shadow: 0 8px 18px -10px var(--glow); }
 .admin-nav-item:focus-visible, .admin-logout button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .admin-logout { padding-top: 12px; border-top: 1px solid var(--side-line); }
 .admin-logout button { color: var(--coral); }
 .admin-logout button:hover { background: rgba(220, 38, 38, .08); }
+html[data-theme="dark"] .admin-logout button { color: #f87171; }  /* FIX-25: #dc2626 is too faint on the dark sidebar */
 
 /* Left sidebar: white panel, palette-tinted icon tiles, solid accent pill for the current page */
 .admin-nav-item span, .admin-logout button span { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-size: .9rem; }
@@ -134,7 +137,7 @@ html[data-theme="dark"] .admin-stat-card.teal { color: #4ade80; }
 .quick-actions a, .quick-actions button.quick-action-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); font: 600 .8rem var(--font-body); text-decoration: none; cursor: pointer; text-align: left; transition: border-color .15s, background .15s, color .15s; }
 .quick-actions a:hover, .quick-actions button.quick-action-btn:hover { color: var(--accent-text); border-color: var(--brand); background: var(--brand-soft); }
 .quick-actions button.quick-action-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.quick-actions b { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #fff; background: var(--brand); font-size: 1rem; }
+.quick-actions b { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #fff; background: var(--brand-fill); font-size: 1rem; }
 .recent-section { margin-top: 36px; }
 .admin-activity { list-style: none; margin: 0; padding: 2px 12px; border: 1px solid var(--side-line); border-radius: 14px; background: var(--side-card); }
 .admin-activity li { display: grid; grid-template-columns: 10px 1fr; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--side-line); }
@@ -187,7 +190,7 @@ html[data-theme="dark"] .modal-box { background: #0f172a; }
 }
 .modal-btn-submit {
     width: 100%; padding: 0.7rem; border-radius: 8px; border: none;
-    background: var(--brand); color: white; font: 600 0.9rem var(--font-body);
+    background: var(--brand-fill); color: white; font: 600 0.9rem var(--font-body);
     cursor: pointer; transition: background 0.15s;
 }
 .modal-btn-submit:hover { background: var(--brand-dark); }
@@ -328,7 +331,7 @@ html[data-theme="dark"] .modal-box { background: #0f172a; }
     box-shadow: 0 8px 18px -10px var(--glow);
 }
 .admin-welcome .admin-btn-action {
-    color: var(--brand-dark);
+    color: var(--p-dark);  /* on the white button in both themes (dark theme's --brand-dark is too light: FIX-25) */
     background: #fff;
     box-shadow: none;
 }
@@ -374,7 +377,7 @@ html[data-theme="dark"] .modal-box { background: #0f172a; }
     padding: 0 1.2rem;
     border-radius: 8px;
     border: none;
-    background: var(--brand);
+    background: var(--brand-fill);
     color: #fff;
     font: 600 0.875rem var(--font-body);
     cursor: pointer;
@@ -418,6 +421,7 @@ html[data-theme="dark"] .modal-box { background: #0f172a; }
     background: var(--surface);
     box-shadow: var(--admin-shadow);
     overflow-x: auto;
+    position: relative;  /* keeps screen-reader-only labels inside the scroll box, not widening the page on phones (FIX-30) */
 }
 .admin-table {
     width: 100%;
@@ -672,7 +676,9 @@ html[data-theme="dark"] .modal-form-group select {
 
 .admin-pill { display: inline-block; padding: .18rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; white-space: nowrap; }
 .admin-pill--blue { background: color-mix(in srgb, #2563eb 14%, transparent); color: #1d4ed8; }
-.admin-pill--green { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+.admin-pill--green { background: color-mix(in srgb, var(--green) 14%, transparent); color: #166534; }  /* FIX-25: 4.5:1 */
+html[data-theme="dark"] .admin-pill--green { color: #4ade80; }
+html[data-theme="dark"] .admin-welcome .admin-pill--green { color: #166534; }
 .admin-pill--amber { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
 .admin-pill--coral { background: color-mix(in srgb, var(--coral) 12%, transparent); color: var(--coral); }
 .admin-pill--teal { background: var(--brand-soft); color: var(--accent-text); }
@@ -769,6 +775,9 @@ html[data-theme="dark"] .admin-mini-btn--danger { background: transparent; }
 .admin-invoice-adjust { max-width: 420px; margin-top: 1rem; }
 .admin-welcome .admin-pill { vertical-align: middle; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .15); }
 html[data-theme="dark"] .admin-welcome .admin-pill { background: #fff; }
+/* Pills on the white chip in the banner keep their light-theme text in both themes (FIX-25) */
+.admin-welcome .admin-pill--slate, html[data-theme="dark"] .admin-welcome .admin-pill--slate { color: #475569; }
+html[data-theme="dark"] .admin-welcome .admin-pill--blue { color: #1d4ed8; }
 
 /* ── Case assignment ── */
 .admin-team-hint { margin-top: .6rem; }
@@ -848,7 +857,7 @@ html[data-theme="dark"] .admin-welcome .admin-pill { background: #fff; }
 .admin-history--row li.admin-muted { flex-basis: auto; border-left-color: var(--line); }
 
 /* ── Open button (Notifications) ── */
-.admin-open-btn { display: inline-flex; align-items: center; gap: .35rem; height: 32px; padding: 0 .85rem; border: 1px solid var(--brand); border-radius: 8px; background: var(--brand); color: #fff; font: 600 .78rem var(--font-body); text-decoration: none; white-space: nowrap; transition: background .15s, border-color .15s; }
+.admin-open-btn { display: inline-flex; align-items: center; gap: .35rem; height: 32px; padding: 0 .85rem; border: 1px solid var(--brand-fill); border-radius: 8px; background: var(--brand-fill); color: #fff; font: 600 .78rem var(--font-body); text-decoration: none; white-space: nowrap; transition: background .15s, border-color .15s; }
 .admin-open-btn:hover { border-color: var(--brand-dark); background: var(--brand-dark); color: #fff; }
 .admin-open-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
@@ -875,7 +884,7 @@ html[data-theme="dark"] .admin-welcome .admin-pill { background: #fff; }
     min-width: 72px;
 }
 .admin-settings-block .admin-mini-btn[type="submit"][form].is-dirty {
-    background: var(--brand);
+    background: var(--brand-fill);
     color: #fff;
     box-shadow: 0 0 0 3px var(--brand-soft);
 }
@@ -966,6 +975,8 @@ body.admin-drawer-open { overflow: hidden; }
 }
 
 @media (max-width: 1023px) {
+    /* The closed drawers sit just off screen; never let them (or a wide row) make the page scroll sideways (FIX-30) */
+    body.admin-page { overflow-x: clip; }
     .admin-layout, .admin-layout.admin-layout--no-rail, .admin-layout.chat-admin { display: block; }
     .admin-menu-toggle { display: grid; }
     .admin-sidebar { position: fixed; top: 0; left: 0; bottom: auto; z-index: 70; width: min(280px, 85vw); height: var(--drawer-h); max-height: var(--drawer-h); min-height: 0; padding-bottom: 0; padding-top: 18px; box-shadow: 18px 0 40px -24px rgba(15, 23, 42, .5); transform: translateX(-100%); visibility: hidden; transition: transform .25s ease, visibility .25s; }

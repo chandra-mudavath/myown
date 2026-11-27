@@ -26,16 +26,16 @@
             <label class="au-sr" for="first_name">First name</label>
             {{ icon("user") }}
             <input name="first_name" id="first_name" type="text" placeholder="First name *" class="form-input" required
-                autocomplete="given-name" maxlength="15" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*"
-                title="Letters, numbers and spaces, with at least one letter (max 15 characters)" value="{{ form.first_name }}" />
+                autocomplete="given-name" maxlength="15" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*"
+                title="Letters, numbers, spaces and hyphens, with at least one letter (max 15 characters)" value="{{ form.first_name }}" />
         </div>
 
         <div class="au-input">
             <label class="au-sr" for="last_name">Last name</label>
             {{ icon("user") }}
             <input name="last_name" id="last_name" type="text" placeholder="Last name" class="form-input"
-                autocomplete="family-name" maxlength="15" pattern="[A-Za-z0-9 ]*[A-Za-z][A-Za-z0-9 ]*"
-                title="Letters, numbers and spaces, with at least one letter (max 15 characters)" value="{{ form.last_name }}" />
+                autocomplete="family-name" maxlength="15" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*"
+                title="Letters, numbers, spaces and hyphens, with at least one letter (max 15 characters)" value="{{ form.last_name }}" />
         </div>
     </div>
 

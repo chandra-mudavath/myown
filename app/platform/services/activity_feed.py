@@ -1,6 +1,7 @@
 """Activity feeds for the staff and admin notification pages.
 
-client_activity() is what staff see: new filings, client uploads / re-uploads and client replies.
+client_activity() is what staff see: new filings, client uploads / re-uploads, client replies (also the
+message sent with a corrected file) and the client's decisions on drafts (approved / rejected).
 Admin see the same plus stage moves and new accounts (internal_activity()). Each portal passes its
 own link builders, so the events point at that portal's pages.
 """
@@ -21,6 +22,8 @@ CaseLink = Callable[[TaxFiling], str]
 DocLink = Callable[[TaxFiling, str | None], str]
 
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
+AUTO_REUPLOAD_NOTE = "Uploaded a new version: "  # client.py writes this when a corrected file comes with no message
+DECISION_KINDS = ("client_rejection", "client_approval")
 
 
 def aware(dt: datetime | None) -> datetime | None:
@@ -57,7 +60,10 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
     replies = (
         db.query(DocumentComment, TaxFiling)
         .join(TaxFiling, TaxFiling.id == DocumentComment.filing_id)
-        .filter(DocumentComment.author_type == "client", DocumentComment.kind == "reply")
+        # "reupload" comments carry the message the client wrote with a corrected file (WF-05); one with no message
+        # only says "Uploaded a new version: …", which the Re-uploaded row already shows
+        .filter(DocumentComment.author_type == "client", DocumentComment.kind.in_(("reply", "reupload")),
+                ~DocumentComment.body.like(f"{AUTO_REUPLOAD_NOTE}%"))
         .order_by(DocumentComment.created_at.desc())
         .limit(limit)
         .all()
@@ -67,6 +73,23 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
             "at": aware(c.created_at), "kind": "reply", "label": "Replied",
             "filing": f, "detail": c.body,
             "href": doc_link(f, c.document_id),
+        })
+    # The client approved or rejected a draft the team sent for review (WF-04)
+    decisions = (
+        db.query(DocumentComment, TaxFiling, FilingDocument.document_name)
+        .join(TaxFiling, TaxFiling.id == DocumentComment.filing_id)
+        .join(FilingDocument, FilingDocument.id == DocumentComment.document_id)
+        .filter(DocumentComment.author_type == "client", DocumentComment.kind.in_(DECISION_KINDS))
+        .order_by(DocumentComment.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    for c, f, name in decisions:
+        rejected = c.kind == "client_rejection"
+        events.append({
+            "at": aware(c.created_at), "kind": "review", "label": "Rejected draft" if rejected else "Approved draft",
+            "filing": f, "detail": f"{name}: {c.body}" if rejected else f"{name} approved by the client",
+            "href": doc_link(f, None) + "#review-docs",
         })
     return events
 

@@ -28,6 +28,34 @@ def read_upload(file: UploadFile, max_mb: int | None = None) -> bytes:
     return data
 
 
+# What a real file of each allowed type starts with (FIX-23: the name alone isn't trusted)
+_TYPE_NAMES = {".pdf": "PDF", ".png": "PNG image", ".jpg": "JPG image", ".jpeg": "JPG image", ".docx": "Word document",
+               ".xlsx": "Excel file", ".csv": "CSV file", ".txt": "text file"}
+
+
+def content_problem(data: bytes, ext: str, name: str = "") -> str | None:
+    """Why these bytes can't be accepted as a file of type `ext`, or None. Empty files and files whose contents
+    don't match their extension (e.g. a renamed .exe called .pdf) are refused."""
+    label = f"{name}: " if name else ""
+    if not data or not data.strip(b"\x00 \t\r\n"):
+        return f"{label}this file is empty."
+    ext = (ext or "").lower()
+    ok = True
+    if ext == ".pdf":
+        ok = b"%PDF-" in data[:1024]
+    elif ext == ".png":
+        ok = data.startswith(b"\x89PNG\r\n\x1a\n")
+    elif ext in (".jpg", ".jpeg"):
+        ok = data.startswith(b"\xff\xd8\xff")
+    elif ext in (".docx", ".xlsx"):
+        ok = data.startswith(b"PK\x03\x04")
+    elif ext in (".csv", ".txt"):
+        ok = b"\x00" not in data[:4096] and not data.startswith((b"MZ", b"%PDF", b"PK\x03\x04"))
+    if not ok:
+        return f"{label}this file isn't a real {_TYPE_NAMES.get(ext, ext.lstrip('.').upper() + ' file')}. Open it to check, then upload the original."
+    return None
+
+
 def _image_ext(data: bytes) -> str | None:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return ".webp"
@@ -77,6 +105,9 @@ def save_document_file(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail=f"File extension {ext} not allowed. Supported: {', '.join(settings.ALLOWED_EXTENSIONS)}")
     file_bytes = read_upload(file)
+    problem = content_problem(file_bytes, ext)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem[0].upper() + problem[1:])
 
     target_dir = ensure_filing_storage_dir(client_id, tax_year, filing_id, category)
 

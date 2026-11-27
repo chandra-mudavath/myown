@@ -27,11 +27,17 @@
     <div class="cx-card__body cx-stack">
         {% if pay_error %}<div class="cx-alert cx-alert--error" role="alert">{{ ci("alert") }}<p>{{ pay_error }}</p></div>{% endif %}
 
+        {% set paid_list = paid_invoices | default([]) %}
+        {% set paid_up = due <= 0 and paid_list %}
         {% if due > 0 %}
         <p class="cx-pay__due">Your payment is in the amount of <strong>${{ "{:,.2f}".format(due) }}</strong></p>
+        {% elif paid_up %}
+        {#- WF-07: the invoice is paid; was shown as "No invoice yet" with an advance-payment form -#}
+        <div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p><strong>Paid in full.</strong> Invoice {{ paid_list | map(attribute="invoice_number") | join(", ") }} is paid, so there's nothing to pay for {{ selected_year or "this year" }}. Your receipt is under <a class="cx-link" href="/client/tax-summary#payment-details">Tax Summary · Payment details</a>.</p></div>
         {% else %}
         <div class="cx-alert">{{ ci("info") }}<p><strong>No invoice yet.</strong> You can still pay any amount now as an advance payment. It counts towards your fee once your tax team issues the invoice.</p></div>
         {% endif %}
+        {% if not paid_up %}
         <p class="cx-pay__terms">By proceeding with payment, <strong>you confirm</strong> that you have <strong>carefully reviewed your Tax Estimate / Summary</strong>
             and agree to the <a class="cx-link" href="/terms-and-conditions" target="_blank" rel="noopener">Terms of Service</a>.</p>
 
@@ -196,6 +202,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}{#- not paid_up -#}
     </div>
 </section>
 

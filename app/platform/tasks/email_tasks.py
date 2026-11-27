@@ -46,3 +46,9 @@ def send_hr_notice(self, to: str, subject: str, greeting: str, lines: list[str],
 @celery_app.task(name="email.login_code", **_RETRY)
 def send_login_code(self, to: str, code: str, purpose: str, minutes: int) -> None:
     _retry_on_failure(self, email_service.send_login_code(to, code, purpose, minutes))
+
+
+@celery_app.task(name="email.notice", **_RETRY)
+def send_notice(self, to: str, subject: str, lines: list[str], link: list[str] | None, greeting: str | None = None,
+                signoff: str | None = None) -> None:
+    _retry_on_failure(self, email_service.send_notice(to, subject, lines, tuple(link) if link else None, greeting, signoff))

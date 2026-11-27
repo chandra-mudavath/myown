@@ -93,6 +93,8 @@ class PersonalInformationUpdate(BaseModel):
         age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
         if value > today or age < 18:
             raise ValueError("You must be at least 18 years old.")
+        if age > 120:  # FIX-19
+            raise ValueError("Check the date of birth: it is more than 120 years ago.")
         return value
 
     @field_validator("occupation", mode="before")
@@ -136,6 +138,21 @@ class AddressInformationUpdate(BaseModel):
             raise ValueError("Please enter a valid postal code.")
         return cleaned
 
+    @model_validator(mode="after")
+    def validate_us_zip(self):
+        return _check_us_zip(self)
+
+
+_US_NAMES = {"united states", "united states of america", "usa", "us", "u.s.", "u.s.a."}
+_US_ZIP = re.compile(r"^\d{5}(?:-\d{4})?$")
+
+
+def _check_us_zip(model):
+    """United States addresses need a 5-digit ZIP or ZIP+4 (FIX-20); other countries keep the loose rule."""
+    if (model.country or "").strip().lower() in _US_NAMES and not _US_ZIP.fullmatch((model.postal_code or "").strip()):
+        raise ValueError("Enter a 5-digit US ZIP code, or ZIP+4 like 12345-6789.")
+    return model
+
 
 class ContactInformationUpdate(BaseModel):
     phone: str = Field(min_length=7, max_length=25)
@@ -143,10 +160,14 @@ class ContactInformationUpdate(BaseModel):
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, value: str) -> str:
+        from app.platform.schemas.auth import clean_phone
         cleaned = " ".join(value.split())
         if not _PHONE_RE.fullmatch(cleaned):
             raise ValueError("Please enter a valid phone number.")
-        return cleaned
+        try:  # 7-15 digits (E.164), the same rule as every other form (FIX-16)
+            return clean_phone(cleaned, required=True)
+        except ValueError:
+            raise ValueError("Please enter a valid phone number.") from None
 
 
 class EmailChangeRequest(BaseModel):

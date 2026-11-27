@@ -15,8 +15,9 @@ from app.platform.services import email_check
 # ── Validators ────────────────────────────────────────────────────────────────
 
 # Sign-up names: upper- and lower-case letters, numbers and spaces, with at least one letter (client feedback, Nov 2026).
+# A hyphen is allowed between two parts (Mary-Jane, Smith-Jones), as on the IRS name line. Apostrophes aren't (IRS e-file).
 # Was: first name letters and numbers, last name letters only, no spaces.
-_NAME_RE = re.compile(r"^[A-Za-z0-9 ]+$")
+_NAME_RE = re.compile(r"^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$")
 
 
 def clean_name(v: str | None, label: str, required: bool) -> str | None:
@@ -27,9 +28,26 @@ def clean_name(v: str | None, label: str, required: bool) -> str | None:
             raise ValueError(f"Enter your {label.lower()}.")
         return None
     if not _NAME_RE.match(v):
-        raise ValueError(f"{label} can only have letters, numbers and spaces.")
+        raise ValueError(f"{label} can only have letters, numbers, spaces and hyphens (no apostrophes or other symbols).")
     if not re.search(r"[A-Za-z]", v):
         raise ValueError(f"{label} must have at least one letter.")
+    return v
+
+
+_PHONE_CHARS = re.compile(r"^\+?[0-9 ().\-]+$")
+
+
+def clean_phone(v: str | None, required: bool) -> str | None:
+    """One phone rule for every form (FIX-16): digits with optional + and separators ( ) . - and spaces,
+    7 to 15 digits in all (the international E.164 limit). Returns the number with spaces folded."""
+    v = " ".join((v or "").split())
+    if not v:
+        if required:
+            raise ValueError("Please enter a phone number.")
+        return None
+    digits = sum(ch.isdigit() for ch in v)
+    if not _PHONE_CHARS.match(v) or not 7 <= digits <= 15:
+        raise ValueError("Please enter a valid phone number (7 to 15 digits, with the country code).")
     return v
 
 

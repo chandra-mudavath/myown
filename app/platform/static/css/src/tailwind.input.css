@@ -1,0 +1,4 @@
+/* Source for app/platform/static/css/tailwind.css. Build with: python build_css.py */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

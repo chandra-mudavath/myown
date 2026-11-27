@@ -158,11 +158,12 @@
             h("summary", {},
                 chevron(),
                 h("span", { text: section.label }),
-                h("span", { class: "chat-count" + (unread ? "" : " is-zero"), text: unread ? String(unread) : String(section.items.length) }),
-                section.can_add ? h("button", {
-                    type: "button", class: "chat-plus", "aria-label": "New " + (section.key === "groups" ? "group" : "direct message"),
-                    onclick: (e) => { e.preventDefault(); openNewDialog(section.key === "groups" ? "group" : "direct"); },
-                }, "+") : null),
+                h("span", { class: "chat-count" + (unread ? "" : " is-zero"), text: unread ? String(unread) : String(section.items.length) })),
+            // Outside <summary>: a button inside a summary is a control inside a control for screen readers (FIX-26)
+            section.can_add ? h("button", {
+                type: "button", class: "chat-plus", "aria-label": "New " + (section.key === "groups" ? "group" : "direct message"),
+                onclick: (e) => { e.preventDefault(); openNewDialog(section.key === "groups" ? "group" : "direct"); },
+            }, "+") : null,
             section.items.map(itemRow),
             extra || null,
             !section.items.length && !extra ? h("p", { class: "chat-muted chat-pad", text: "Nothing here yet." }) : null,

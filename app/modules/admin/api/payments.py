@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
+from app.platform.services import app_notices, email_service
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.files import send_file
@@ -93,9 +94,12 @@ def invoice_view(invoice_id: str, request: Request, account: AdminAccount, db: S
 
 
 @router.post("/invoices/{invoice_id}/issue")
-def invoice_issue(invoice_id: str, account: AdminAccount, db: Session = Depends(get_db)):
+def invoice_issue(request: Request, invoice_id: str, account: AdminAccount, db: Session = Depends(get_db)):
     inv = _invoice_or_404(db, invoice_id)
-    return _to_invoice(inv.id, billing.issue_invoice(db, account.id, inv), "Invoice issued.")
+    err = billing.issue_invoice(db, account.id, inv)
+    if not err:  # tell the client a payment is due (WF-06)
+        app_notices.invoice_issued(db, email_service.public_url(request, ""), inv, inv.total_amount - billing.paid_amount(db, inv.id))
+    return _to_invoice(inv.id, err, "Invoice issued. The client has been emailed." if not err else "Invoice issued.")
 
 
 @router.post("/invoices/{invoice_id}/void")

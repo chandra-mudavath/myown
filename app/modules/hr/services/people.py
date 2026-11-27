@@ -188,6 +188,8 @@ def save_job(db: Session, actor_id: str, staff: Staff, form: dict) -> str | None
     record.employment_type, record.employment_status = emp_type, status
     record.department = _text(form.get("department", ""), 80)
     record.designation = _text(form.get("designation", ""), 80)
+    if record.designation:  # the staff portal header / profile and admin pages show job_title (WF-12)
+        staff.job_title = record.designation[:50]
     record.reporting_manager_staff_id = manager_id
     record.updated_by_account_id = actor_id
     db.flush()
@@ -288,9 +290,11 @@ def update_name(db: Session, hr: HR, first_name: str, last_name: str | None, pho
         return str(e)
     if len(first) > 15 or (last and len(last) > 15):
         return "Names can be at most 15 characters."
-    phone = (phone or "").strip() or None
-    if phone and len(phone) > 20:
-        return "Enter a phone number of at most 20 characters."
+    from app.platform.schemas.auth import clean_phone
+    try:  # same phone rule as every other form (FIX-16)
+        phone = clean_phone(phone, required=False)
+    except ValueError as e:
+        return str(e)
     hr.first_name, hr.last_name, hr.phone = first, last, phone
     db.commit()
     return None

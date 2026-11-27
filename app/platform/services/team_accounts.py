@@ -22,7 +22,7 @@ from app.platform.models.auth import AccountType, AuthAccount, AuthRefreshToken
 from app.platform.models.case_workflow import CaseAssignment
 from app.platform.models.referral import ReferralLead
 from app.platform.models.system import AuditLog
-from app.platform.schemas.auth import clean_name
+from app.platform.schemas.auth import clean_name, clean_phone
 from app.platform.services import email_check
 from app.platform.services.catalog import staff_roles
 
@@ -57,6 +57,13 @@ def create(db: Session, actor_id: str, first_name: str, last_name: str, email: s
     email, err = email_check.clean(email)
     if err:
         raise AccountError(err)
+    from app.platform.services.auth_service import is_internal_email
+    if not is_internal_email(email):
+        raise AccountError("Staff and HR accounts use a company address (@covrenttax.com).")
+    try:
+        phone = clean_phone(phone, required=False)
+    except ValueError as e:
+        raise AccountError(str(e)) from None
     if len(first) > 15 or (last and len(last) > 15):
         raise AccountError("Names can be at most 15 characters.")
     case_roles = {r.code for r in staff_roles(db)}

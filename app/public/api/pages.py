@@ -1,8 +1,17 @@
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+import re
+import time
+from collections import defaultdict, deque
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.templates import templates
+from app.platform.schemas.auth import clean_name
+from app.platform.services import email_check, referrals
+from app.platform.tasks import email_tasks
 
 router = APIRouter(include_in_schema=False)
 
@@ -40,13 +49,16 @@ def disclaimer(request: Request):
 # Branches on Contact Us. A blank field isn't shown; a branch with no address shows "address coming soon" and no map.
 # US details are the ones in the footer (partials/landing_footer.html); keep the two in step.
 BRANCHES = [
-    {"key": "us", "flag": "us", "name": "United States", "tag": "Head office", "currency": "USD",
+    {"key": "us", "flag": "us", "name": "United States", "tag": "Corporate Office", "currency": "USD",
      "address": ["324 Aspen Way", "Lavon, Texas 75166", "USA"],
      "phone": "+1 (212) 555-0199", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 AM – 6 PM EST",
      "map_query": "324 Aspen Way, Lavon, TX 75166"},
-    # TODO: India branch address, phone and hours (not on the site yet)
-    {"key": "in", "flag": "in", "name": "India", "tag": "Branch office", "currency": "INR",
-     "address": [], "phone": "", "email": "info@covrenttax.com", "hours": "", "map_query": ""},
+    # India office address (client, Nov 2026). Phone: the US number until the India line is set up (client decision,
+    # Nov 2026, FIX-13). TODO: India phone and hours.
+    {"key": "in", "flag": "in", "name": "India", "tag": "Indian Office", "currency": "INR",
+     "address": ["3rd Floor, 6-3-347/N/1, N.V Plaza", "Dwarakapuri Colony, Panjagutta", "Hyderabad, Telangana 500082", "India"],
+     "phone": "+1 (212) 555-0199", "email": "info@covrenttax.com", "hours": "",
+     "map_query": "N.V Plaza, 6-3-347/N/1, Dwarakapuri Colony, Panjagutta, Hyderabad, Telangana 500082"},
 ]
 
 
@@ -54,3 +66,68 @@ BRANCHES = [
 def contact_us(request: Request):
     return templates.TemplateResponse(request, "contact.html", {"request": request, "app_name": settings.APP_NAME,
                                                                 "branches": BRANCHES})
+
+
+# ── Website contact form (Home → Contact) ────────────────────────────────────
+# The inquiry is saved as a referral lead (source "website") so the team follows it up on admin Referrals,
+# and info@ gets an email. A few tries per visitor per hour; the form is public.
+CONTACT_INBOX = "info@covrenttax.com"
+_CONTACT_PHONE = re.compile(r"^\+\d{1,3}\d{7,15}$")
+_CONTACT_LIMIT, _CONTACT_WINDOW = 5, 3600
+_contact_hits: dict[str, deque] = defaultdict(deque)
+
+
+def _contact_allowed(ip: str) -> bool:
+    now, hits = time.monotonic(), _contact_hits[ip]
+    while hits and now - hits[0] > _CONTACT_WINDOW:
+        hits.popleft()
+    if len(hits) >= _CONTACT_LIMIT:
+        return False
+    hits.append(now)
+    return True
+
+
+def _bad(msg: str, code: int = 400) -> JSONResponse:
+    return JSONResponse({"ok": False, "error": msg}, status_code=code)
+
+
+@router.post("/contact")
+async def contact_inquiry(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
+    try:
+        data = await request.json()
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+
+    def get(key):
+        return str(data.get(key) or "").strip()
+
+    try:
+        name = clean_name(get("name"), "Full name", required=True)
+    except ValueError as e:
+        return _bad("Please enter your name." if not get("name") else str(e))
+    if len(name) > 80:
+        return _bad("Please enter a shorter name (80 characters at most).")
+    if len(name) < 2:  # same rule as the referral list it's saved to; that rule's message speaks of a colleague
+        return _bad("Please enter your full name.")
+    email, err = email_check.clean(get("email"))
+    if err:
+        return _bad(err)
+    phone = re.sub(r"[\s()\-]", "", get("phone"))
+    if not _CONTACT_PHONE.fullmatch(phone):
+        return _bad("Please enter a valid phone number.")
+    message = " ".join(get("message").split())[:2000]
+    if not _contact_allowed(request.client.host if request.client else "?"):
+        return _bad("You've sent a few inquiries already. Please try again in an hour, or email info@covrenttax.com.", 429)
+    err = referrals.add_lead(db, referrer=None, name=name, phone=phone, email=email, relationship="Website inquiry",
+                             note=message, source="website", actor_account_id=None)
+    repeat = bool(err and "already on the referral list" in err)
+    if err and not repeat:
+        return _bad(err)
+    lines = [f"Name: {name}", f"Email: {email}", f"Phone: {phone}", f"Message: {message or '(none)'}",
+             "This person had sent an inquiry before; it is on admin Referrals." if repeat
+             else "It is on admin Referrals as a Website inquiry."]
+    background.add_task(email_tasks.enqueue, email_tasks.send_notice, CONTACT_INBOX, f"Website inquiry from {name}",
+                        lines, None, None, "CovrentTax website")
+    return {"ok": True}

@@ -21,7 +21,7 @@ from app.platform.models.lookups import DocumentType
 from app.platform.models.system import AuditLog
 from app.platform.services import access_log
 from app.platform.services.storage_provider import storage_provider
-from app.platform.services.storage_service import generate_uuid, read_upload, sanitize_filename
+from app.platform.services.storage_service import content_problem, generate_uuid, read_upload, sanitize_filename
 
 STAFF_DOCUMENTS_DIR = "private_storage/staff_documents"
 EXPIRY_WINDOW_DAYS = 30
@@ -46,8 +46,9 @@ def upload(db: Session, actor_id: str, staff: Staff, file: UploadFile | None, ty
     except ValueError:
         return "Enter the expiry date as a date, or leave it empty."
     data = read_upload(file)
-    if not data:
-        return "That file is empty."
+    problem = content_problem(data, ext)
+    if problem:
+        return problem[0].upper() + problem[1:]
     stored = f"{doc_type.code.lower()}_{generate_uuid()[:8]}{ext}"
     path = storage_provider.save(io.BytesIO(data), f"{STAFF_DOCUMENTS_DIR}/{staff.id}/{stored}", content_type=mime_for(stored))
     doc = StaffDocument(staff_id=staff.id, document_type_id=doc_type.id, original_filename=sanitize_filename(file.filename),

@@ -56,7 +56,14 @@
             <span class="case-file__stage-label">Current stage</span>
             <span class="staff-stage-pill tone-{{ case.stage_tone }} case-file__pill">{{ case.stage }}</span>
             {% if case.stage_number %}<span class="case-file__stage-step">Step {{ case.stage_number }} of {{ case.stage_total }}</span>{% endif %}
-            {% if case.needs_assignment %}
+            {% if not case.needs_assignment and not (acting_ids is none or case.id in acting_ids) %}
+            <span class="staff-tip staff-tip--left" data-tip="Only the case team or a Manager can move this case" tabindex="0">
+                <button type="button" class="staff-btn staff-btn--primary case-file__move" aria-disabled="true"
+                        aria-label="Move stage (only the case team or a Manager can move this case)">
+                    {% if case.next_stage_label %}Move to {{ case.next_stage_label }}{% else %}Move stage{% endif %} {{ ci("arrow-right", "ci ci--sm") }}
+                </button>
+            </span>
+            {% elif case.needs_assignment %}
             {#- Registered cases stay put until a staff member is assigned (client feedback, Oct 2026) #}
             {#- The reason shows on hover (client feedback, Nov 2026). The sentence under the button was:
                 <p class="case-assign-note">Not assigned yet. An admin assigns a staff member before this case can move on.</p> -#}

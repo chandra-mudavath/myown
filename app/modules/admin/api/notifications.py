@@ -17,7 +17,7 @@ from app.platform.services.activity_feed import aware, internal_activity
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-KINDS = [("filing", "Filings"), ("upload", "Uploads"), ("reupload", "Re-uploads"), ("reply", "Replies"),
+KINDS = [("filing", "Filings"), ("upload", "Uploads"), ("reupload", "Re-uploads"), ("reply", "Replies"), ("review", "Draft decisions"),
          ("stage", "Stage moves"), ("account", "New accounts")]
 
 

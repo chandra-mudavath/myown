@@ -4,12 +4,9 @@
 {% set page_section = "Review & File" %}
 {% set page_title = "Download Tax Docs" %}
 {% set page_subtitle = "Your filed returns and IRS acceptance receipts, ready to download once processing is complete." %}
-{% set packets = [
-    ("Federal return (Form 1040)", "Complete filed copy with all schedules"),
-    ("State return", "Filed copy for each state you filed in"),
-    ("IRS e-file acceptance", "Confirmation that the IRS accepted your return"),
-    ("FBAR confirmation", "FinCEN BSA e-filing receipt, if applicable"),
-] %}
+{#- The kinds come from document_review.FINAL_KINDS; the tax team uploads each one (WF-11) -#}
+{% set packets = final_kinds | default([]) %}
+{% set uploaded = final_docs | default({}) %}
 
 {% block page %}
 <section class="cx-card" aria-labelledby="final-title">
@@ -31,8 +28,17 @@
                             <div><span>{{ title }}</span><div class="cx-muted" style="font-size:0.78rem;font-weight:400;">{{ text }}</div></div>
                         </div>
                     </td>
+                    {% set d = uploaded.get(title) %}
+                    {% if d %}
+                    <td><span class="cx-badge cx-badge--complete">Ready · {{ d.uploaded_at.strftime('%b %d, %Y') }}</span></td>
+                    <td><div class="cx-table__actions">
+                        <a class="cx-btn cx-btn--sm cx-btn--ghost" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download?inline=true" target="_blank" rel="noopener" aria-label="View {{ title }}">{{ ci("eye", "ci ci--sm") }} View</a>
+                        <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download" download aria-label="Download {{ title }}">{{ ci("download", "ci ci--sm") }} Download</a>
+                    </div></td>
+                    {% else %}
                     <td><span class="cx-badge">Not available yet</span></td>
                     <td><div class="cx-table__actions"><button class="cx-btn cx-btn--sm" type="button" disabled>{{ ci("lock", "ci ci--sm") }} Locked</button></div></td>
+                    {% endif %}
                 </tr>
                 {% endfor %}
             </tbody>

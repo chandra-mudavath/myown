@@ -173,21 +173,41 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    document.getElementById("contact-form")?.addEventListener("submit", (event) => {
+    // Contact form: sent to the server (saved for the team + emailed to info@); thanks only after it's saved
+    const contactForm = document.getElementById("contact-form");
+    contactForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        const ok = document.getElementById("contact-success");
+        const err = document.getElementById("contact-error");
+        const button = contactForm.querySelector("button[type=submit]");
+        const show = (msg) => {
+            ok.classList.add("hidden");
+            if (err) { err.textContent = msg; err.classList.remove("hidden"); } else { alert(msg); }
+        };
+        err?.classList.add("hidden");
         const name = document.getElementById("contact-name").value.trim();
         const email = document.getElementById("contact-email").value.trim();
         const phone = document.getElementById("contact-phone");
         syncContactPhone();
-        if (!name || !email) {
-            alert("Please fill in your name and email.");
-            return;
+        if (!name || !email) { show("Please fill in your name and email."); return; }
+        if (!phone?.value || phone.value.length < 11) { show("Please enter a valid phone number."); return; }
+        button.disabled = true;
+        try {
+            const res = await fetch("/contact", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify({ name, email, phone: phone.value, message: document.getElementById("contact-msg").value }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) { show(data.error || "Your inquiry couldn't be sent. Please try again, or email info@covrenttax.com."); return; }
+            contactForm.reset();
+            syncContactPhone();
+            ok.classList.remove("hidden");
+        } catch (e) {
+            show("Your inquiry couldn't be sent. Check your connection and try again.");
+        } finally {
+            button.disabled = false;
         }
-        if (!phone?.value || phone.value.length < 11) {
-            alert("Please enter a valid phone number.");
-            return;
-        }
-        document.getElementById("contact-success").classList.remove("hidden");
     });
 });
 
