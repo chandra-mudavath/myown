@@ -615,9 +615,135 @@ def _file_size(size: int) -> str:
     return f"{size:.1f} GB"
 
 
+def _case_view(db: Session, f: TaxFiling) -> dict:
+    """Everything the case page shows about a filing. The admin case page uses it too (client feedback, Nov 2026)."""
+    labels = stage_labels(db)
+    client = db.query(Client).filter(Client.id == f.client_id).first()
+    sections = _build_section_statuses(f)[:8]  # 09 "Documents" is shown from real uploads below
+    married = f.filing_status in ("married_jointly", "married_separately")
+
+    docs = (
+        db.query(FilingDocument)
+        .filter(FilingDocument.filing_id == f.id, FilingDocument.is_latest.is_(True))
+        .order_by(FilingDocument.uploaded_at.desc())
+        .all()
+    )
+    documents = [
+        {
+            "number": d.document_number,
+            "name": d.document_name,
+            "filename": d.original_filename,
+            "category": d.category,
+            "version": d.version,
+            "size": _file_size(d.file_size or 0),
+            "uploaded": d.uploaded_at.strftime("%b %d, %Y") if d.uploaded_at else "",
+            "status": _DOC_STATUS.get(d.status, (d.status.replace("_", " ").capitalize(), "blue"))[0],
+            "tone": _DOC_STATUS.get(d.status, ("", "blue"))[1],
+            "reason": d.rejection_reason,
+        }
+        for d in docs
+    ]
+    doc_summary = {label: 0 for label, _ in _DOC_STATUS.values()}
+    for d in documents:
+        doc_summary[d["status"]] = doc_summary.get(d["status"], 0) + 1
+
+    stages = _stages(db)
+    stage_keys = [slug for slug, _ in stages]
+    stage_index = stage_keys.index(f.status) if f.status in stage_keys else -1
+    pipeline = [
+        {
+            "label": label,
+            "state": "done" if i < stage_index else "current" if i == stage_index else "todo",
+            # Clicking a stage opens the part of the case it is about (client feedback, Nov 2026)
+            "href": f"/staff/cases/{case_ref(f)}{STAGE_TAB.get(slug, '#tab-personal')}",
+        }
+        for i, (slug, label) in enumerate(stages)
+    ]
+
+    flags = []
+    if f.received_irs_notice == "yes":
+        flags.append("Client received an IRS notice")
+    if f.unresolved_tax_issues == "yes":
+        flags.append("Unresolved tax issues reported")
+    if f.is_amended_return == "yes":
+        flags.append("Amended return requested")
+    if "foreign_accounts" in (f.special_situations or []):
+        flags.append("Foreign accounts — check FBAR")
+
+    address = ", ".join(
+        part for part in (f.address_line_1, f.address_line_2, f.city, f.state_province, f.postal_code, f.country) if part
+    )
+    complete = sum(1 for s_ in sections if s_["status"] in ("complete", "not_applicable"))
+
+    return {
+        "id": f.id,
+        "ref": case_ref(f),
+        "case_id": f.get_case_id(db),
+        "needs_assignment": f.status == case_actions.REGISTERED_STAGE and not assignments.team(db, f.id),
+        "team": assignments.team(db, f.id),
+        "client_id": f.client_id,
+        "client_name": f"{f.first_name} {f.last_name}",
+        "client_number": client.client_number if client else None,
+        "email": f.email,
+        "phone": f.phone,
+        "tax_year": f.tax_year,
+        "filing_type": _label(f.filing_type),
+        "stage": labels.get(f.status, f.status.replace("_", " ").title()),
+        "stage_tone": _stage_tone(f.status),
+        "stage_number": stage_index + 1,
+        "stage_key": f.status,
+        "next_stage": _next_stage(f.status, stage_keys),
+        "next_stage_label": labels.get(_next_stage(f.status, stage_keys) or ""),
+        "stage_total": len(stages),
+        "created": f.created_at.strftime("%b %d, %Y") if f.created_at else "",
+        "updated": f.updated_at.strftime("%b %d, %Y · %H:%M") if f.updated_at else "",
+        "pipeline": pipeline,
+        "sections": sections,
+        "completeness": round(100 * complete / len(sections)),
+        "flags": flags,
+        "documents": documents,
+        "doc_summary": doc_summary,
+        "taxpayer": [
+            ("Full name", f"{f.first_name} {f.last_name}"),
+            ("Date of birth", f.date_of_birth.strftime("%b %d, %Y") if f.date_of_birth else None),
+            ("Email", f.email),
+            ("Phone", f.phone),
+            ("Citizenship", f.country_of_citizenship),
+            ("Country of residence", f.current_country_of_residence),
+            ("Address", address or None),
+        ],
+        "filing_details": [
+            ("Tax year", f.tax_year),
+            ("Filing type", _label(f.filing_type)),
+            ("Filing status", _label(f.filing_status)),
+            ("US tax residency", _label(f.us_tax_residency_status)),
+            ("Filed US taxes before", _label(f.filed_us_taxes_before)),
+            ("Last year filed", f.previous_tax_year_filed),
+        ],
+        "married": married,
+        "spouse": [
+            ("Full name", " ".join(p for p in (f.spouse_first_name, f.spouse_last_name) if p) or None),
+            ("Date of birth", f.spouse_date_of_birth.strftime("%b %d, %Y") if f.spouse_date_of_birth else None),
+            ("Email", f.spouse_email),
+            ("Phone", f.spouse_phone),
+            ("Citizenship", f.spouse_country_of_citizenship),
+            ("US tax residency", _label(f.spouse_us_tax_residency_status)),
+        ],
+        "dependents": f.dependents or [],
+        "income": [_label(v, _INCOME_LABELS) for v in (f.income_categories or [])],
+        "deductions": [_label(v, _DEDUCTION_LABELS) for v in (f.deductions_credits or [])],
+        "situations": [_label(v, _SITUATION_LABELS) for v in (f.special_situations or [])],
+        "previous": [
+            ("Has a copy of last return", f.has_previous_return_copy),
+            ("Received an IRS notice", f.received_irs_notice),
+            ("Unresolved tax issues", f.unresolved_tax_issues),
+            ("Amended return", f.is_amended_return),
+        ],
+    }
+
+
 @router.get("/cases/{case_id}", response_class=HTMLResponse, name="staff_case_detail")
 def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount, db: Session = Depends(get_db)):
-    labels = stage_labels(db)
     staff = db.query(Staff).filter(Staff.account_id == account.id).first()
     filing = _find_filing(db, case_id)
     if (moved := _readable_redirect(request, filing, case_id)):
@@ -625,131 +751,7 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
     if filing:  # the case page shows bank, FBAR and e-file details
         access_log.record(db, request, account.id, "case_details_viewed", "tax_filing", filing.id)
 
-    case = None
-    if filing:
-        f = filing
-        client = db.query(Client).filter(Client.id == f.client_id).first()
-        sections = _build_section_statuses(f)[:8]  # 09 "Documents" is shown from real uploads below
-        married = f.filing_status in ("married_jointly", "married_separately")
-
-        docs = (
-            db.query(FilingDocument)
-            .filter(FilingDocument.filing_id == f.id, FilingDocument.is_latest.is_(True))
-            .order_by(FilingDocument.uploaded_at.desc())
-            .all()
-        )
-        documents = [
-            {
-                "number": d.document_number,
-                "name": d.document_name,
-                "filename": d.original_filename,
-                "category": d.category,
-                "version": d.version,
-                "size": _file_size(d.file_size or 0),
-                "uploaded": d.uploaded_at.strftime("%b %d, %Y") if d.uploaded_at else "",
-                "status": _DOC_STATUS.get(d.status, (d.status.replace("_", " ").capitalize(), "blue"))[0],
-                "tone": _DOC_STATUS.get(d.status, ("", "blue"))[1],
-                "reason": d.rejection_reason,
-            }
-            for d in docs
-        ]
-        doc_summary = {label: 0 for label, _ in _DOC_STATUS.values()}
-        for d in documents:
-            doc_summary[d["status"]] = doc_summary.get(d["status"], 0) + 1
-
-        stages = _stages(db)
-        stage_keys = [slug for slug, _ in stages]
-        stage_index = stage_keys.index(f.status) if f.status in stage_keys else -1
-        pipeline = [
-            {
-                "label": label,
-                "state": "done" if i < stage_index else "current" if i == stage_index else "todo",
-                # Clicking a stage opens the part of the case it is about (client feedback, Nov 2026)
-                "href": f"/staff/cases/{case_ref(f)}{STAGE_TAB.get(slug, '#tab-personal')}",
-            }
-            for i, (slug, label) in enumerate(stages)
-        ]
-
-        flags = []
-        if f.received_irs_notice == "yes":
-            flags.append("Client received an IRS notice")
-        if f.unresolved_tax_issues == "yes":
-            flags.append("Unresolved tax issues reported")
-        if f.is_amended_return == "yes":
-            flags.append("Amended return requested")
-        if "foreign_accounts" in (f.special_situations or []):
-            flags.append("Foreign accounts — check FBAR")
-
-        address = ", ".join(
-            part for part in (f.address_line_1, f.address_line_2, f.city, f.state_province, f.postal_code, f.country) if part
-        )
-        complete = sum(1 for s_ in sections if s_["status"] in ("complete", "not_applicable"))
-
-        case = {
-            "id": f.id,
-            "ref": case_ref(f),
-            "case_id": f.get_case_id(db),
-            "needs_assignment": f.status == case_actions.REGISTERED_STAGE and not assignments.team(db, f.id),
-            "team": assignments.team(db, f.id),
-            "client_id": f.client_id,
-            "client_name": f"{f.first_name} {f.last_name}",
-            "client_number": client.client_number if client else None,
-            "email": f.email,
-            "phone": f.phone,
-            "tax_year": f.tax_year,
-            "filing_type": _label(f.filing_type),
-            "stage": labels.get(f.status, f.status.replace("_", " ").title()),
-            "stage_tone": _stage_tone(f.status),
-            "stage_number": stage_index + 1,
-            "stage_key": f.status,
-            "next_stage": _next_stage(f.status, stage_keys),
-            "next_stage_label": labels.get(_next_stage(f.status, stage_keys) or ""),
-            "stage_total": len(stages),
-            "created": f.created_at.strftime("%b %d, %Y") if f.created_at else "",
-            "updated": f.updated_at.strftime("%b %d, %Y · %H:%M") if f.updated_at else "",
-            "pipeline": pipeline,
-            "sections": sections,
-            "completeness": round(100 * complete / len(sections)),
-            "flags": flags,
-            "documents": documents,
-            "doc_summary": doc_summary,
-            "taxpayer": [
-                ("Full name", f"{f.first_name} {f.last_name}"),
-                ("Date of birth", f.date_of_birth.strftime("%b %d, %Y") if f.date_of_birth else None),
-                ("Email", f.email),
-                ("Phone", f.phone),
-                ("Citizenship", f.country_of_citizenship),
-                ("Country of residence", f.current_country_of_residence),
-                ("Address", address or None),
-            ],
-            "filing_details": [
-                ("Tax year", f.tax_year),
-                ("Filing type", _label(f.filing_type)),
-                ("Filing status", _label(f.filing_status)),
-                ("US tax residency", _label(f.us_tax_residency_status)),
-                ("Filed US taxes before", _label(f.filed_us_taxes_before)),
-                ("Last year filed", f.previous_tax_year_filed),
-            ],
-            "married": married,
-            "spouse": [
-                ("Full name", " ".join(p for p in (f.spouse_first_name, f.spouse_last_name) if p) or None),
-                ("Date of birth", f.spouse_date_of_birth.strftime("%b %d, %Y") if f.spouse_date_of_birth else None),
-                ("Email", f.spouse_email),
-                ("Phone", f.spouse_phone),
-                ("Citizenship", f.spouse_country_of_citizenship),
-                ("US tax residency", _label(f.spouse_us_tax_residency_status)),
-            ],
-            "dependents": f.dependents or [],
-            "income": [_label(v, _INCOME_LABELS) for v in (f.income_categories or [])],
-            "deductions": [_label(v, _DEDUCTION_LABELS) for v in (f.deductions_credits or [])],
-            "situations": [_label(v, _SITUATION_LABELS) for v in (f.special_situations or [])],
-            "previous": [
-                ("Has a copy of last return", f.has_previous_return_copy),
-                ("Received an IRS notice", f.received_irs_notice),
-                ("Unresolved tax issues", f.unresolved_tax_issues),
-                ("Amended return", f.is_amended_return),
-            ],
-        }
+    case = _case_view(db, filing) if filing else None
 
     return templates.TemplateResponse(
         request, "staff/cases/detail.html",

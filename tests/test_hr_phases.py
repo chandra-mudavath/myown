@@ -185,7 +185,7 @@ def test_amount_in_words():
 
 # ── Offers and letters ──────────────────────────────────────────────────────
 
-OFFER = {"kind": "OFFER", "candidate_name": "Meena Shah", "candidate_email": "meena@example.com", "candidate_address": "Hyderabad",
+OFFER = {"kind": "OFFER", "candidate_name": "Meena Shah", "candidate_email": "meena.shah@gmail.com", "candidate_address": "Hyderabad",
          "designation": "Tax Preparer", "department": "Tax", "reporting_manager": "Hema R", "work_location": "Hyderabad office",
          "employment_type": "Full time", "joining_date": "2026-12-01", "reporting_time": "10:00 AM", "monthly_salary": "45000",
          "probation_months": "6", "notice_days": "30", "accept_by": "2026-11-25"}
@@ -199,9 +199,9 @@ def test_offer_to_new_staff_member(office):
     assert "DRAFT" in page and "Meena Shah" in page and "45,000.00" in page
     hr.post(f"/hr/documents/{doc_id}/finalise")
     hr.post(f"/hr/documents/{doc_id}/offer", data={"status": "sent"})
-    sent = [(to, s) for to, s in _emails(env) if to == "meena@example.com"]
-    assert sent == [("meena@example.com", "Offer of employment: Tax Preparer at CovrentTax")]
-    letter = [ctx for to, _, tpl, ctx in env["sent"] if to == "meena@example.com"][0]["letter_html"]
+    sent = [(to, s) for to, s in _emails(env) if to == "meena.shah@gmail.com"]
+    assert sent == [("meena.shah@gmail.com", "Offer of employment: Tax Preparer at CovrentTax")]
+    letter = [ctx for to, _, tpl, ctx in env["sent"] if to == "meena.shah@gmail.com"][0]["letter_html"]
     assert "Offer of employment: Tax Preparer" in letter and "DRAFT" not in letter
     hr.post(f"/hr/documents/{doc_id}/offer", data={"status": "accepted"})
     assert "Meena" in hr.get(f"/hr/employees/new?offer={doc_id}").text

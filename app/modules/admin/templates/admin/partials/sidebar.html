@@ -43,6 +43,67 @@
             <span aria-hidden="true">&#128172;</span>Messages
             <span data-chat-unread hidden style="display:none;margin-left:auto;min-width:18px;padding:0 6px;border-radius:999px;background:var(--coral,#dc2626);color:#fff;font-size:.66rem;font-weight:700;line-height:1.6;text-align:center"></span>
         </a>
+
+        {#- Client view (client feedback, Nov 2026): opening a client or one of their cases shows the same client tabs
+            staff see: tax year, client number and name, Update stage and Comments, then the client portal's groups.
+            Each tab opens that part of the admin case page. A client with no filing: the case tabs are greyed out. -#}
+        {% set cn = client_nav if client_nav is defined else none %}
+        {% if cn %}
+        {% set case_url = "/admin/cases/" ~ (cn.case_ref or cn.case_id) %}
+        <div class="admin-clientnav" aria-label="Client information">
+            {% if cn.no_case %}
+            <p class="admin-clientnav__label">Tax year</p>
+            <p class="admin-clientnav__nofiling">No filing yet</p>
+            {% else %}
+            <label class="admin-clientnav__label" for="admin-clientnav-year">Tax year</label>
+            <select id="admin-clientnav-year" class="admin-filter-select admin-clientnav__year" onchange="if (this.value) window.location = this.value">
+                {% for year, case_id in cn.years %}
+                <option value="/admin/cases/{{ case_id }}" {% if year == cn.tax_year %}selected{% endif %}>{{ year }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <div class="admin-clientnav__who">
+                <span class="admin-clientnav__chip">{{ cn.client_number or '—' }}</span>
+                <strong>{{ cn.client_name }}</strong>
+            </div>
+            {% if not cn.no_case %}
+            <div class="admin-clientnav__actions">
+                <a class="admin-clientnav__btn admin-clientnav__btn--primary" href="{{ case_url }}#workflow">Update stage</a>
+                <a class="admin-clientnav__btn" href="{{ case_url }}#comments">Comments{% if cn.comment_count %} <b>{{ cn.comment_count }}</b>{% endif %}</a>
+            </div>
+            {% endif %}
+            {% for group, items in [
+                ("My tax return", [
+                    ("personal", case_url ~ "#personal", "&#128100;", "Personal Info"),
+                    ("notes", case_url ~ "#tax-notes", "&#128221;", "Tax Notes"),
+                    ("documents", case_url ~ "#documents", "&#128228;", "Upload Documents"),
+                    ("summary", case_url ~ "#tax-summary", "&#129518;", "Tax Summary"),
+                    ("payment", case_url ~ "#payments", "&#128179;", "Make Payment"),
+                    ("bank", case_url ~ "#bank", "&#127974;", "Bank Details"),
+                    ("fbar", case_url ~ "#fbar", "&#127760;", "FBAR"),
+                ]),
+                ("Review & file", [
+                    ("review", case_url ~ "#documents", "&#128065;", "Review Documents"),
+                    ("efile", case_url ~ "#efile", "&#9997;", "E-File Authorization"),
+                    ("final", case_url ~ "#documents", "&#128229;", "Download Tax Docs"),
+                ]),
+                ("Account", [
+                    ("refund", case_url ~ "#refund", "&#128176;", "Refund Status"),
+                    ("contact", "/admin/clients/" ~ cn.client_id ~ "#profile-title", "&#128222;", "Email & Mobile"),
+                    ("referrals", "/admin/referrals?q=" ~ (cn.client_number or cn.client_name) | urlencode, "&#127873;", "Refer & Earn"),
+                ]),
+            ] %}
+            <p class="admin-clientnav__label admin-clientnav__group">{{ group }}</p>
+            {% for key, href, icon, label in items %}
+            {% if cn.no_case and key not in ('contact', 'referrals') %}
+            <span class="admin-nav-item admin-clientnav__item is-disabled" aria-disabled="true" title="No filing yet for this client"><span aria-hidden="true">{{ icon | safe }}</span>{{ label }}</span>
+            {% else %}
+            <a class="admin-nav-item admin-clientnav__item{% if key == 'contact' and cn.section == 'client' %} active{% endif %}" href="{{ href }}"><span aria-hidden="true">{{ icon | safe }}</span>{{ label }}</a>
+            {% endif %}
+            {% endfor %}
+            {% endfor %}
+        </div>
+        {% endif %}
         <a class="admin-nav-item{% if active_nav == 'reports' %} active{% endif %}" href="/admin/reports">
             <span aria-hidden="true">&#128202;</span>Reports
         </a>

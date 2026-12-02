@@ -148,6 +148,26 @@ def record_signup(db: Session, new_client: Client, email: str, code: str | None)
     db.commit()
 
 
+def match_signup_by_email(db: Session, new_client: Client, email: str) -> None:
+    """A new client whose email is already on Referrals (website inquiry, a client's form, staff / admin entry):
+    mark those leads Signed up and link them, so the team stops calling. Credit still comes only from a referral link."""
+    email = (email or "").strip().lower()
+    if not email:
+        return
+    leads = (db.query(ReferralLead)
+             .filter(func.lower(ReferralLead.email) == email, ReferralLead.signed_up_client_id.is_(None),
+                     ReferralLead.status.notin_(("signed_up", "filed")))
+             .all())
+    for lead in leads:
+        lead.status = "signed_up"
+        lead.signed_up_client_id = new_client.id
+        lead.next_follow_up = None
+        db.add(ReferralFollowUp(lead_id=lead.id, kind="status", note="Signed up on the website with this email.",
+                                author_account_id=new_client.account_id, author_name=_name(new_client) or "Client"))
+    if leads:
+        db.commit()
+
+
 # ── reading ───────────────────────────────────────────────────────────────────
 
 def _sync_filed(db: Session, leads: list[ReferralLead]) -> None:

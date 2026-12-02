@@ -45,8 +45,11 @@ def _ctx(request: Request, **extra) -> dict:
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, next: str = ""):
-    resp = templates.TemplateResponse(request, "auth/login.html", _ctx(request))
+def login_page(request: Request, next: str = "", registered: str = "", reset: str = ""):
+    # Back from sign-up or a password reset: say so, or the person can't tell it worked (WF-13, Nov 2026)
+    msg = ("Your account is ready. Sign in to get started." if registered == "1"
+           else "Password updated. Sign in with your new password." if reset == "1" else None)
+    resp = templates.TemplateResponse(request, "auth/login.html", _ctx(request, msg=msg))
     # Opened from a "Please sign in" screen: remember the page so sign-in (and the emailed code step) returns there
     if _safe_next(next):
         resp.set_cookie(_NEXT_COOKIE, _safe_next(next), max_age=900, path="/auth", **_COOKIE_OPTS)
@@ -185,6 +188,9 @@ def register(
         # Signed up with a client's referral link: link them so the tax team can see it
         if ref and isinstance(profile, Client):
             referrals.record_signup(db, profile, data.email, ref)
+        # Someone already on Referrals with this email (a website inquiry, a referral by form): mark them signed up (WF-14)
+        if isinstance(profile, Client):
+            referrals.match_signup_by_email(db, profile, data.email)
 
     auth_service.record_registration(db, account, ip)
 

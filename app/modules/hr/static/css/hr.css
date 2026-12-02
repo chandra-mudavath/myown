@@ -1,12 +1,13 @@
 /* HR workspace: the admin console layout (admin.css) in the HR colour.
    Like admin.css, only these four colours change the theme; everything else derives from them.
-   Current: Berry (chosen 2026-11-14; was Copper #b4572e / #8a3f1f / #fbe3d6 / #fdf5f0).
+   Current: Staff blue, the same colours as the staff portal (theme.css --brand / --brand-dark / --brand-soft),
+   chosen 2026-11-27. Before: Berry #be185d / #9d174d / #fce7f3 / #fff5f9 (2026-11-14), Copper #b4572e (first).
    The other options are in the "HR Portal Colours" preview: https://claude.ai/artifact/9QQrnd4EvciEdZWsnd8763 */
 .admin-page.hr-page {
-    --p-main: #be185d;
-    --p-dark: #9d174d;
-    --p-tile: #fce7f3;
-    --p-soft: #fff5f9;
+    --p-main: #2563eb;
+    --p-dark: #1d4ed8;
+    --p-tile: #dbeafe;
+    --p-soft: #eff6ff;
 }
 
 /* Sidebar: HR role line under the name, and group labels in the employee menu */
@@ -70,13 +71,13 @@ html[data-theme="dark"] .hr-page .hr-initials { background: color-mix(in srgb, v
 .hr-page .hr-later { color: var(--muted, #64748b); font-size: .9rem; }
 
 /* Shared bits for the HR pages (also used by the admin HR records and the staff "My HR" pages) */
-.hr-count { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--p-main, #be185d); color: #fff; font-size: .66rem; font-weight: 700; line-height: 1.6; text-align: center; }
+.hr-count { margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--p-main, #2563eb); color: #fff; font-size: .66rem; font-weight: 700; line-height: 1.6; text-align: center; }
 .hr-subhead { margin: 18px 0 8px; font-size: .95rem; }
 .hr-later { color: var(--muted, #64748b); font-size: .9rem; }
 .hr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; align-items: center; }
-.hr-chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--side-line, #e2e8f0); background: var(--brand-soft, #fff5f9); font-size: .88rem; }
+.hr-chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--side-line, #e2e8f0); background: var(--brand-soft, #eff6ff); font-size: .88rem; }
 .hr-chip strong { font-size: 1.05rem; }
-.admin-mini-btn.is-active { background: var(--brand-fill, var(--brand, #be185d)); color: #fff; border-color: transparent; }  /* FIX-25 */
+.admin-mini-btn.is-active { background: var(--brand-fill, var(--brand, #2563eb)); color: #fff; border-color: transparent; }  /* FIX-25 */
 .hr-monthbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .hr-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
 .hr-form-grid select, .hr-form-grid input:not([type=checkbox]), .hr-form-grid textarea { width: 100%; }
@@ -114,9 +115,9 @@ html[data-theme="dark"] .hr-day--W { background: rgba(148, 163, 184, .14); color
 .hr-att th, .hr-att td { text-align: center; padding: 4px 3px !important; font-size: .75rem; min-width: 26px; }
 .hr-att th small { font-weight: 400; opacity: .7; }
 .hr-att .hr-att-name { text-align: left; min-width: 150px; position: sticky; left: 0; background: var(--side-card, #fff); z-index: 1; white-space: nowrap; }
-.hr-att th.is-today { color: var(--brand, #be185d); }
+.hr-att th.is-today { color: var(--brand, #2563eb); }
 .hr-att td.is-editable, .hr-cal td[data-day] { cursor: pointer; }
-.hr-att td.is-editable:hover, .hr-cal td[data-day]:hover { outline: 2px solid var(--brand, #be185d); outline-offset: -2px; }
+.hr-att td.is-editable:hover, .hr-cal td[data-day]:hover { outline: 2px solid var(--brand, #2563eb); outline-offset: -2px; }
 
 /* One person's month as a calendar */
 .hr-cal-wrap { overflow-x: auto; }

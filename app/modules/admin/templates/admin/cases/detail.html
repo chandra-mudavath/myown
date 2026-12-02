@@ -1,6 +1,24 @@
 {% extends "admin/_layout.html" %}
 {% block title %}Case {{ case_number }} - Admin - {{ app_name }}{% endblock %}
 {% set crumb = 'Cases / ' ~ case_number %}
+{#- Personal Info … Refund Status: what the client saved, as staff see it (read-only, client feedback, Nov 2026) -#}
+{%- macro facts(rows) -%}
+<dl class="admin-facts">
+    {% for label, value in rows %}
+    <div{% if label == 'Address' %} class="admin-facts__full"{% endif %}><dt>{{ label }}</dt><dd>{% if value %}{{ value }}{% else %}<span class="admin-muted admin-inline">Not provided</span>{% endif %}</dd></div>
+    {% endfor %}
+</dl>
+{%- endmacro -%}
+{%- macro chips(items, empty) -%}
+{% if items %}<ul class="admin-chips">{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p class="admin-muted admin-gap">{{ empty }}</p>{% endif %}
+{%- endmacro -%}
+{%- macro section_head(kicker, id, title, state) -%}
+{% set tone = {'complete': 'green', 'in_progress': 'amber'} %}
+<div class="admin-section-heading">
+    <div><span class="admin-kicker">{{ kicker }}</span><h2 id="{{ id }}">{{ title }}</h2></div>
+    <span class="admin-pill admin-pill--{{ tone.get(state, 'slate') }}">{{ state | replace('_', ' ') | capitalize }}</span>
+</div>
+{%- endmacro -%}
 
 {% block main %}
     <section class="admin-welcome">
@@ -60,6 +78,96 @@
                 <li class="admin-muted">Not moved yet — still in its first stage.</li>
                 {% endfor %}
             </ol>
+        </div>
+    </section>
+
+    {% set status = {} %}
+    {% for s in case.sections %}{% set _ = status.update({s.number: s.status}) %}{% endfor %}
+    {#- Personal Info: taxpayer, filing details, spouse, visa & residency, dependents -#}
+    <section class="admin-section admin-settings-block" id="personal" aria-labelledby="personal-title">
+        {{ section_head("Personal Info", "personal-title", "Personal information", status.get("01", "not_started")) }}
+        <div class="admin-card">
+            <h3 class="admin-card-title">Taxpayer</h3>
+            {{ facts(case.taxpayer) }}
+            <h3 class="admin-card-title">Filing details</h3>
+            {{ facts(case.filing_details) }}
+            <h3 class="admin-card-title">Spouse</h3>
+            {% if case.married %}{{ facts(case.spouse) }}
+            {% if spouse_id %}{{ facts([("SSN / ITIN", 'Applying' if spouse_id.type == 'applying' else (spouse_id.type | upper) ~ ' ' ~ spouse_id.masked)]) }}{% endif %}
+            {% else %}<p class="admin-muted admin-gap">Not needed for this filing status.</p>{% endif %}
+            <h3 class="admin-card-title">Visa &amp; residency</h3>
+            {% if residency %}
+            {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
+                      ("Current visa", residency.visa_type_other or residency.visa_type), ("First entry into the US", residency.first_entry),
+                      ("183+ days in the US", residency.days_183 | capitalize)]) }}
+            {% if residency.earlier_visas %}
+            <ul class="admin-answers">
+                {% for v in residency.earlier_visas %}
+                <li><span>Earlier visa {{ loop.index }}: {{ v.other or v.type }}<small class="admin-muted">{% if v["from"] or v["to"] %}{{ v["from"] or '?' }} to {{ v["to"] or '?' }}{% else %}Dates not given{% endif %}</small></span></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% else %}
+            <p class="admin-muted admin-gap">The client hasn't saved visa &amp; residency details for {{ case.tax_year }} yet.</p>
+            {% endif %}
+            <h3 class="admin-card-title">Dependents</h3>
+            {% if dependents %}
+            <ul class="admin-answers">
+                {% for d in dependents %}
+                <li><span>{{ d.first_name }} {{ d.last_name }}<small class="admin-muted">{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · ID: {{ (d.id_type | upper ~ (' ' ~ d.id_masked if d.id_masked else '')) if d.id_type != 'applying' else 'Applying' }}{% if d.months %} · {{ d.months }} months with the client{% endif %}</small></span></li>
+                {% endfor %}
+            </ul>
+            {% elif case.dependents %}
+            <ul class="admin-answers">
+                {% for d in case.dependents %}
+                <li><span>{{ d.first_name }} {{ d.last_name }}<small class="admin-muted">{{ d.relationship or 'Dependent' }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %}{% if d.months_lived %} · {{ d.months_lived }} months at home{% endif %}</small></span></li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="admin-muted">No dependents added.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    {#- Tax Notes: income, deductions, previous tax info, special situations and the Tax Notes answers -#}
+    <section class="admin-section admin-settings-block" id="tax-notes" aria-labelledby="notes-title">
+        {{ section_head("Tax Notes", "notes-title", "Tax notes", 'complete' if tax_notes_row and tax_notes_row.submitted_at else 'in_progress' if tax_notes_row else 'not_started') }}
+        <div class="admin-card">
+            <h3 class="admin-card-title">Income sources</h3>
+            {{ chips(case.income, "No income sources selected.") }}
+            <h3 class="admin-card-title">Deductions &amp; credits</h3>
+            {{ chips(case.deductions, "No deductions or credits selected.") }}
+            <h3 class="admin-card-title">Previous tax information</h3>
+            <ul class="admin-answers">
+                {% for label, answer in case.previous %}
+                <li class="{{ 'is-yes' if answer == 'yes' and not loop.first else '' }}"><span>{{ label }}</span><strong>{{ answer | capitalize if answer else '—' }}</strong></li>
+                {% endfor %}
+            </ul>
+            <h3 class="admin-card-title">Special situations</h3>
+            {{ chips(case.situations, "No special situations reported.") }}
+            <h3 class="admin-card-title">Tax notes answers</h3>
+            {% if tax_notes %}
+            <p class="admin-muted">{{ 'Submitted' if tax_notes_row.submitted_at else 'Saved (Expenses sheet not submitted yet)' }} · last saved {{ tax_notes_row.updated_at.strftime('%b %d, %Y · %H:%M') }}</p>
+            <ul class="admin-answers">
+                {% for a in tax_notes.answers %}
+                <li class="{{ 'is-yes' if a.answer == 'yes' else '' }}"><span>{{ a.label }}{% for d in a.details %}<small class="admin-muted">{{ d }}</small>{% endfor %}</span><strong>{{ a.answer | capitalize }}</strong></li>
+                {% endfor %}
+            </ul>
+            {% if tax_notes.income_notes %}<p><strong>Income notes:</strong> {{ tax_notes.income_notes }}</p>{% endif %}
+            {% if tax_notes.expenses_notes %}<p><strong>Expenses notes:</strong> {{ tax_notes.expenses_notes }}</p>{% endif %}
+            <h4 class="admin-subhead">Documents these answers need</h4>
+            {% if not checklist %}
+            <p class="admin-muted">The client's Tax Notes answers don't call for any specific forms.</p>
+            {% else %}
+            <ul class="admin-answers">
+                {% for item in checklist %}
+                <li><span>{{ item.label }}{% if item.done %}<small class="admin-muted">{{ item.files | map(attribute='original_filename') | join(', ') }}</small>{% endif %}</span><span class="admin-pill admin-pill--{{ 'green' if item.done else 'amber' }}">{{ 'Uploaded' if item.done else 'Missing' }}</span></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% else %}
+            <p class="admin-muted">The client hasn't saved Tax Notes for {{ case.tax_year }} yet.</p>
+            {% endif %}
         </div>
     </section>
 
@@ -201,7 +309,7 @@
         {% endif %}
     </section>
 
-    <section class="admin-section" aria-labelledby="billing-title">
+    <section class="admin-section" id="payments" aria-labelledby="billing-title">
         <div class="admin-section-heading">
             <div><span class="admin-kicker">Billing</span><h2 id="billing-title">Invoices for this case</h2></div>
             <a href="/admin/payments/invoices/new?case_id={{ filing.id }}">+ Create invoice</a>
@@ -223,6 +331,128 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </section>
+
+    {#- Make Payment, as the client sees it: the payments for this tax year -#}
+    {% set bill = billing or {} %}
+    <section class="admin-section" aria-labelledby="pay-list-title">
+        <div class="admin-section-heading">
+            <div><span class="admin-kicker">Make Payment</span><h2 id="pay-list-title">Payments for {{ filing.tax_year }}</h2></div>
+            <span class="admin-muted admin-inline">Amount due ${{ '{:,.2f}'.format(bill.amount_due or 0) }}</span>
+        </div>
+        <div class="admin-table-panel">
+            <table class="admin-table admin-table--money">
+                <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>For</th><th>Amount</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for r in bill.payments or [] %}
+                    <tr>
+                        <td class="admin-nowrap">{{ (r.payment.paid_at or r.payment.created_at).strftime('%b %d, %Y') }}</td>
+                        <td>{{ r.method_label }}</td>
+                        <td>{{ r.payment.transaction_reference or r.payment.payment_number }}</td>
+                        <td>{{ r.invoice.invoice_number if r.invoice else 'Advance payment' }}</td>
+                        <td>${{ '{:,.2f}'.format(r.payment.amount) }}</td>
+                        <td>{{ r.status_label }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="admin-empty">No payments for {{ filing.tax_year }} yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {#- Bank Details: the refund account (number masked) -#}
+    <section class="admin-section admin-settings-block" id="bank" aria-labelledby="bank-title">
+        {{ section_head("Bank Details", "bank-title", "Bank details", 'complete' if bank else 'not_started') }}
+        <div class="admin-card">
+            {% if bank %}
+            {% if bank.refund_method == 'check' %}
+            <p>Refund by <strong>paper check</strong>, mailed to the address on file.</p>
+            {% else %}
+            {{ facts([("Refund by", "Direct deposit"), ("Bank", bank.bank_name), ("Account type", bank.account_type | capitalize),
+                      ("Routing number (electronic)", bank.routing_number), ("Account number", bank.account_masked),
+                      ("Account holder", bank.holder_name)]) }}
+            {% endif %}
+            <p class="admin-muted">Saved {{ bank_row.updated_at.strftime('%b %d, %Y') }}. Only the last 4 digits of the account number are shown here.</p>
+            {% else %}
+            <p class="admin-muted">The client hasn't saved refund bank details for {{ filing.tax_year }} yet.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    {#- FBAR (FinCEN 114): account numbers and TINs masked -#}
+    <section class="admin-section admin-settings-block" id="fbar" aria-labelledby="fbar-title">
+        {{ section_head("FBAR", "fbar-title", "FBAR", 'complete' if fbar_row and fbar_row.submitted_at else 'in_progress' if fbar_row else 'not_started') }}
+        <div class="admin-card">
+            {% if fbar %}
+            {% set fl = fbar.filer %}
+            <p class="admin-muted">{{ 'Submitted ' ~ fbar_row.submitted_at.strftime('%b %d, %Y') if fbar_row.submitted_at else 'Saved, not submitted yet' }} · last saved {{ fbar_row.updated_at.strftime('%b %d, %Y · %H:%M') }}</p>
+            {% if fl.get('first_name') %}
+            {{ facts([("Filer", (fl.first_name ~ ' ' ~ (fl.middle_name or '') ~ ' ' ~ fl.last_name) | replace('  ', ' ')), ("Type of filer", fl.filer_type),
+                      ("US taxpayer ID", fl.tin_masked if fl.has_tin == 'yes' else 'None'),
+                      ("Foreign ID", ((fl.fid_type | capitalize) ~ ' ' ~ fl.fid_number ~ (' (' ~ fl.fid_country ~ ')' if fl.fid_country else '')) if fl.fid_number else ''),
+                      ("Date of birth", fl.dob), ("Address", [fl.address, fl.city, fl.state, fl.zip, fl.country] | select | join(', ')),
+                      ("25 or more accounts", fl.many_accounts | capitalize)]) }}
+            {% endif %}
+            {% for title, items, said_none in [("Owned separately", fbar.separate, fbar.no_separate), ("Owned jointly", fbar.joint, fbar.no_joint)] %}
+            <h3 class="admin-card-title">{{ title }}</h3>
+            {% if items %}
+            <ul class="admin-answers">
+                {% for a in items %}
+                <li><span>{{ a.institution }} · {{ a.number_masked }}<small class="admin-muted">{{ a.type }}{% if a.owner %} · {{ a.owner }}{% endif %}{% if a.joint_last %} · {{ a.joint_count }} joint owner(s), principal {{ a.joint_last }} (TIN {{ a.joint_tin_masked }}){% endif %} · {{ a.address }}</small></span><strong>${{ a.max_value }}</strong></li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="admin-muted">{{ 'The client said they have none.' if said_none else 'None added.' }}</p>
+            {% endif %}
+            {% endfor %}
+            {% else %}
+            <p class="admin-muted">The client hasn't filled in FBAR details for {{ filing.tax_year }}.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    {#- E-File Authorization (Form 8879) -#}
+    <section class="admin-section admin-settings-block" id="efile" aria-labelledby="efile-title">
+        {{ section_head("E-File Authorization", "efile-title", "E-file authorization", 'complete' if efile_row else 'not_started') }}
+        <div class="admin-card">
+            {% if efile_row %}
+            {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M') if efile_row.submitted_at else ''), ("Taxpayer PIN", efile_row.data.taxpayer_pin),
+                      ("Spouse PIN", efile_row.data.spouse_pin)]) }}
+            {% else %}
+            <p class="admin-muted">The client hasn't signed Form 8879 for {{ filing.tax_year }} yet.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    {#- Refund Status, as the client sees it -#}
+    <section class="admin-section admin-settings-block" id="refund" aria-labelledby="refund-title">
+        {{ section_head("Refund Status", "refund-title", "Refund status", 'complete' if bank else 'not_started') }}
+        <div class="admin-card">
+            {% if bank %}
+            <p>Refund by <strong>{{ 'paper check' if bank.refund_method == 'check' else 'direct deposit' }}</strong>{% if bank.refund_method != 'check' and bank.bank_name %} to {{ bank.bank_name }} ({{ bank.account_masked }}){% endif %}.</p>
+            {% else %}
+            <p class="admin-muted">The client hasn't chosen how to receive the refund yet (Bank Details).</p>
+            {% endif %}
+            <p>Status after e-filing: <a class="link-primary" href="https://www.irs.gov/wheres-my-refund" target="_blank" rel="noopener">IRS Where's My Refund?</a></p>
+        </div>
+    </section>
+
+    {#- Comments: what staff and admins wrote on the case (notes, stage moves, document comments), newest first -#}
+    <section class="admin-section admin-settings-block" id="comments" aria-labelledby="comments-title">
+        <div class="admin-section-heading">
+            <div><span class="admin-kicker">Comments</span><h2 id="comments-title">Case comments ({{ comments | length }})</h2></div>
+        </div>
+        <div class="admin-card">
+            {% for c in comments %}
+            <div class="admin-note admin-note--{{ c.role }}">
+                <strong>{{ c.author }}</strong> <small>{{ c.kind }}{% if c.about %} · {{ c.about }}{% endif %} · {{ c.when.strftime('%b %d, %Y · %H:%M') if c.when else '' }}</small>
+                <p>{{ c.body }}</p>
+            </div>
+            {% else %}
+            <p class="admin-muted">No comments on this case yet.</p>
+            {% endfor %}
         </div>
     </section>
 {% endblock %}
