@@ -80,6 +80,20 @@
     padding: 1.1rem 0;
 }
 
+.landing-page .public-brand-logo {
+    align-items: center;
+    display: flex;
+    padding: 0.35rem 0;
+}
+
+.landing-page .public-brand-logo img {
+    display: block;
+    height: 68px;
+    object-fit: contain;
+    object-position: left center;
+    width: auto;
+}
+
 .landing-page .navbar {
     align-items: center;
     display: flex;
@@ -1664,6 +1678,14 @@
     .landing-page .brand-mark {
         font-size: 1.4rem;
         padding: 0.8rem 0;
+    }
+
+    .landing-page .public-brand-logo {
+        padding: 0.35rem 0;
+    }
+
+    .landing-page .public-brand-logo img {
+        height: 54px;
     }
 
     .landing-page .nav-actions {
