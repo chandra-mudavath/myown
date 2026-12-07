@@ -9,11 +9,11 @@
             <div class="nav-shell flex flex-wrap lg:flex-nowrap items-center justify-between">
                 <div class="nav-brand-wrap order-1">
                     <a class="brand-mark public-brand-logo" href="/" aria-label="{{ app_name or 'CovrentTax' }} home">
-                        <img src="{{ asset('public', 'img/logos/logo1.jpeg') }}" alt="{{ app_name or 'CovrentTax' }}" />
+                        <img src="{{ asset('public', 'img/logos/CovrentTaxLogo3.png') }}" alt="{{ app_name or 'CovrentTax' }}" />
                     </a>
                 </div>
                 <ul id="landing-menu"
-                    class="navbar bg-white lg:bg-transparent w-full lg:w-auto hidden lg:flex flex-col lg:flex-row items-center text-sm font-bold order-3 lg:order-2">
+                    class="navbar w-full lg:w-auto hidden lg:flex flex-col lg:flex-row items-center text-sm font-bold order-3 lg:order-2">
                     <li><a class="{% if on_home %}active{% endif %}" href="{{ '#hero' if on_home else '/' }}">Home</a></li>
                     <li class="services-nav-item">
                         <a class="{% if path == '/services' %}active{% endif %}" href="/services">Services</a>
