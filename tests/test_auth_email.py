@@ -277,6 +277,19 @@ def test_email_is_sent_inline_when_the_queue_is_down(monkeypatch):
     assert calls == [("a@x.test", "https://x/r", 15)]
 
 
+def test_email_is_sent_inline_when_redis_client_version_is_incompatible(monkeypatch):
+    from kombu.exceptions import VersionMismatch
+    from app.platform.tasks import email_tasks
+
+    def incompatible_client(*a, **k):
+        raise VersionMismatch("redis-py version is unsupported")
+    monkeypatch.setattr(email_tasks.send_password_reset, "delay", incompatible_client)
+    calls = []
+    monkeypatch.setattr(email_service, "send_password_reset", lambda *a: calls.append(a) or True)
+    email_tasks.enqueue(email_tasks.send_password_reset, "a@x.test", "https://x/r", 15)
+    assert calls == [("a@x.test", "https://x/r", 15)]
+
+
 def test_admin_signs_up_from_the_link_without_a_phone(env):
     """The admin form has no phone field (admins have no phone), so the server mustn't ask for one."""
     from app.platform.services import admin_signup

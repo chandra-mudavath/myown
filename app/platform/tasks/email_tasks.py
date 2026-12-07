@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from kombu.exceptions import OperationalError
+from kombu.exceptions import OperationalError, VersionMismatch
 
 from app.core.celery_app import celery_app
 from app.platform.services import email_service
@@ -21,8 +21,8 @@ def enqueue(task, *args) -> None:
     """Queue a task; if Redis is down, send it in this process instead of losing the email."""
     try:
         task.delay(*args)
-    except OperationalError:
-        log.exception("Task queue unreachable; running %s inline", task.name)
+    except (OperationalError, VersionMismatch):
+        log.exception("Task queue unavailable; running %s inline", task.name)
         task.apply(args=args)
 
 
