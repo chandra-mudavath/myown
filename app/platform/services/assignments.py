@@ -38,6 +38,19 @@ def team(db: Session, case_id: str) -> list[dict]:
              "role": r.name, "role_code": r.code, "since": a.assigned_at} for a, s, r in rows]
 
 
+def past_team(db: Session, case_id: str) -> list[dict]:
+    """Ended assignments on a case, newest first: who was on the team, in which role and when (A3-03)."""
+    rows = (
+        db.query(CaseAssignment, Staff, StaffRoleLookup)
+        .join(Staff, Staff.id == CaseAssignment.staff_id)
+        .join(StaffRoleLookup, StaffRoleLookup.id == CaseAssignment.role_id)
+        .filter(CaseAssignment.case_id == case_id, CaseAssignment.status != "active")
+        .order_by(CaseAssignment.unassigned_at.desc(), CaseAssignment.assigned_at.desc())
+        .all()
+    )
+    return [{"name": _name(s), "role": r.name, "since": a.assigned_at, "until": a.unassigned_at} for a, s, r in rows]
+
+
 def team_names(db: Session, case_ids: list[str]) -> dict[str, list[str]]:
     """{case_id: ["Priya Sharma (Preparer)", ...]} for case tables."""
     if not case_ids:

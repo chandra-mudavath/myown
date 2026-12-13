@@ -1,0 +1,378 @@
+{
+ "img/Services/advanced_tax_planning.jpg": {
+  "height": 896,
+  "module": "public",
+  "webp": [
+   [
+    "advanced_tax_planning-800.webp",
+    800
+   ],
+   [
+    "advanced_tax_planning.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/business_tax.jpg": {
+  "height": 671,
+  "module": "public",
+  "webp": [
+   [
+    "business_tax-800.webp",
+    800
+   ],
+   [
+    "business_tax.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/extensions_filing_v2.jpg": {
+  "height": 896,
+  "module": "public",
+  "webp": [
+   [
+    "extensions_filing_v2-800.webp",
+    800
+   ],
+   [
+    "extensions_filing_v2.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/fbar_fatca.jpg": {
+  "height": 896,
+  "module": "public",
+  "webp": [
+   [
+    "fbar_fatca-800.webp",
+    800
+   ],
+   [
+    "fbar_fatca.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/individual_tax.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "individual_tax-800.webp",
+    800
+   ],
+   [
+    "individual_tax.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/internation_non_resident1.jpg": {
+  "height": 576,
+  "module": "public",
+  "webp": [
+   [
+    "internation_non_resident1-800.webp",
+    800
+   ],
+   [
+    "internation_non_resident1.webp",
+    1024
+   ]
+  ],
+  "width": 1024
+ },
+ "img/Services/irs_amendment.jpg": {
+  "height": 675,
+  "module": "public",
+  "webp": [
+   [
+    "irs_amendment-800.webp",
+    800
+   ],
+   [
+    "irs_amendment.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/itin_preparation.jpg": {
+  "height": 896,
+  "module": "public",
+  "webp": [
+   [
+    "itin_preparation-800.webp",
+    800
+   ],
+   [
+    "itin_preparation.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/Services/tax_planning.jpg": {
+  "height": 683,
+  "module": "public",
+  "webp": [
+   [
+    "tax_planning-800.webp",
+    800
+   ],
+   [
+    "tax_planning.webp",
+    1024
+   ]
+  ],
+  "width": 1024
+ },
+ "img/aboutus/CEO.jpg": {
+  "height": 655,
+  "module": "public",
+  "webp": [
+   [
+    "CEO-800.webp",
+    800
+   ],
+   [
+    "CEO.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/aboutus/CFO.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "CFO-800.webp",
+    800
+   ],
+   [
+    "CFO.webp",
+    1200
+   ]
+  ],
+  "width": 1200
+ },
+ "img/aboutus/taxhelp.jpg": {
+  "height": 1067,
+  "module": "public",
+  "webp": [
+   [
+    "taxhelp-800.webp",
+    800
+   ],
+   [
+    "taxhelp.webp",
+    1600
+   ]
+  ],
+  "width": 1600
+ },
+ "img/aboutus/whoweare.jpg": {
+  "height": 1067,
+  "module": "public",
+  "webp": [
+   [
+    "whoweare-800.webp",
+    800
+   ],
+   [
+    "whoweare.webp",
+    1600
+   ]
+  ],
+  "width": 1600
+ },
+ "img/auth/auth-bg.jpg": {
+  "height": 1076,
+  "module": "platform",
+  "webp": [
+   [
+    "auth-bg-800.webp",
+    800
+   ],
+   [
+    "auth-bg.webp",
+    1920
+   ]
+  ],
+  "width": 1920
+ },
+ "img/landing3.jpg": {
+  "height": 384,
+  "module": "public",
+  "webp": [
+   [
+    "landing3.webp",
+    612
+   ]
+  ],
+  "width": 612
+ },
+ "img/landing_coin.jpg": {
+  "height": 897,
+  "module": "public",
+  "webp": [
+   [
+    "landing_coin-800.webp",
+    800
+   ],
+   [
+    "landing_coin.webp",
+    1600
+   ]
+  ],
+  "width": 1600
+ },
+ "img/logos/CovrentTaxLogo3.png": {
+  "height": 220,
+  "module": "public",
+  "webp": [
+   [
+    "CovrentTaxLogo3.webp",
+    660
+   ]
+  ],
+  "width": 660
+ },
+ "img/refer/cta-celebrate.jpg": {
+  "height": 1067,
+  "module": "public",
+  "webp": [
+   [
+    "cta-celebrate-800.webp",
+    800
+   ],
+   [
+    "cta-celebrate.webp",
+    1600
+   ]
+  ],
+  "width": 1600
+ },
+ "img/refer/hero-friends.jpg": {
+  "height": 788,
+  "module": "public",
+  "webp": [
+   [
+    "hero-friends-800.webp",
+    800
+   ],
+   [
+    "hero-friends.webp",
+    1400
+   ]
+  ],
+  "width": 1400
+ },
+ "img/refer/refer-business.jpg": {
+  "height": 563,
+  "module": "public",
+  "webp": [
+   [
+    "refer-business.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/refer/refer-family.jpg": {
+  "height": 450,
+  "module": "public",
+  "webp": [
+   [
+    "refer-family.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/refer/refer-itin.jpg": {
+  "height": 533,
+  "module": "public",
+  "webp": [
+   [
+    "refer-itin.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/refer/refer-student.jpg": {
+  "height": 1200,
+  "module": "public",
+  "webp": [
+   [
+    "refer-student.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/refer/referral-desk.jpg": {
+  "height": 600,
+  "module": "public",
+  "webp": [
+   [
+    "referral-desk.webp",
+    900
+   ]
+  ],
+  "width": 900
+ },
+ "img/team-client-service.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "team-client-service.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/team-compliance.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "team-compliance.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/team-operations.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "team-operations.webp",
+    800
+   ]
+  ],
+  "width": 800
+ },
+ "img/team-preparer.jpg": {
+  "height": 800,
+  "module": "public",
+  "webp": [
+   [
+    "team-preparer.webp",
+    800
+   ]
+  ],
+  "width": 800
+ }
+}

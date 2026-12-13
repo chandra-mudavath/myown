@@ -147,7 +147,7 @@ def welcome(db: Session, doc) -> bool:
     return send(db, 8, d["candidate_email"], f"Welcome to {settings.APP_NAME}: your first day on {_d(d['joining_date'])}", [
         "We're glad you're joining us. Here is what you need for your first day.",
         f"Date and time: {_d(d['joining_date'])}{', ' + d['reporting_time'] if d.get('reporting_time') else ''}\n"
-        f"Place: {d.get('work_location') or company['company_address']}"
+        f"Place: {d.get('work_location') or ' '.join(company['company_address'].split())}"
         + (f"\nAsk for: {d['reporting_manager']}" if d.get("reporting_manager") else ""),
         "Please bring originals and one copy of: ID proof, address proof, education certificates, your previous employer's "
         "relieving letter, two passport-size photos, and your bank account details.",
@@ -271,7 +271,12 @@ def letter_finalised(db: Session, base: str, doc) -> None:
         send(db, 24, staff.account.email, f"Your {doc.kind.lower()} letter from {settings.APP_NAME}", [
             f"Thank you for your time with {settings.APP_NAME}. Your {doc.kind.lower()} letter ({doc.document_number}) is below.",
             "We wish you every success.",
-        ], letter_html=doc.rendered_html, greeting=f"Dear {staff.first_name},")
+        ], letter_html=_letter(db, doc), greeting=f"Dear {staff.first_name},")
+
+
+def _letter(db: Session, doc) -> str:
+    from app.modules.hr.services import documents  # documents is imported after this module by some routes
+    return documents.render(db, doc)
 
 
 # ── HR documents on file ──────────────────────────────────────────────────

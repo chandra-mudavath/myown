@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy.orm import Session
 
 from app.platform.models.billing import Service
-from app.platform.models.lookups import CaseStage, ChatQueryTopic, DocumentType, TaxYear
+from app.platform.models.lookups import CaseStage, ChatQueryTopic, DocumentCategory, DocumentType, TaxYear
 from app.platform.models.system import AuditLog
 
 
@@ -45,6 +45,8 @@ def overview(db: Session) -> dict:
         "document_types": db.query(DocumentType).order_by(DocumentType.category, DocumentType.sort_order, DocumentType.name).all(),
         "chat_topics": db.query(ChatQueryTopic).order_by(ChatQueryTopic.sort_order, ChatQueryTopic.id).all(),
         "services": db.query(Service).order_by(Service.name).all(),
+        "document_categories": db.query(DocumentCategory).filter(DocumentCategory.is_active.is_(True))
+                               .order_by(DocumentCategory.sort_order, DocumentCategory.name).all(),
     }
 
 
@@ -140,6 +142,26 @@ def move_stage(db: Session, actor_id: str, stage_id: int, direction: str) -> str
 
 # ── Document types ────────────────────────────────────────────────────────────
 
+def add_document_type(db: Session, actor_id: str, name: str, category: str) -> str | None:
+    """A new case document type clients can pick when they upload (A7-03: there was no Add)."""
+    clean, err = _clean_name(name, 120, "Document type name")
+    if err:
+        return err
+    if not db.query(DocumentCategory).filter(DocumentCategory.code == category, DocumentCategory.is_active.is_(True)).first():
+        return "Choose the category the new type belongs to."
+    if db.query(DocumentType).filter(DocumentType.name == clean, DocumentType.applies_to == "CASE").first():
+        return f'A document type called "{clean}" already exists.'
+    codes = {c for (c,) in db.query(DocumentType.code).all()}
+    top = db.query(DocumentType).filter(DocumentType.category == category).order_by(DocumentType.sort_order.desc()).first()
+    dt = DocumentType(code=_code_from(clean, codes), name=clean, category=category, applies_to="CASE", is_active=True,
+                      sort_order=(top.sort_order + 1) if top else 1)
+    db.add(dt)
+    db.flush()
+    _audit(db, actor_id, "document_type_added", "document_type", dt.code, None, {"name": clean, "category": category})
+    db.commit()
+    return None
+
+
 def update_document_type(db: Session, actor_id: str, type_id: int, name: str, is_active: bool, max_file_mb: str | None) -> str | None:
     dt = db.get(DocumentType, type_id)
     if not dt:
@@ -203,8 +225,10 @@ def _parse_price(value: str | None) -> tuple[Decimal | None, str | None]:
         price = Decimal(str(value).replace(",", "").strip())
     except (InvalidOperation, AttributeError):
         return None, "Enter the price as a number, e.g. 150 or 149.99."
-    if price < 0 or price > Decimal("1000000"):
-        return None, "Price must be between 0 and 1,000,000."
+    if not price.is_finite() or price <= 0 or price > Decimal("1000000"):  # a free service isn't offered (A7-05)
+        return None, "Price must be more than 0 and at most 1,000,000."
+    if price.as_tuple().exponent < -2:
+        return None, "Enter the price with at most 2 decimals, e.g. 149.99."
     return price.quantize(Decimal("0.01")), None
 
 

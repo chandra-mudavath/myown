@@ -577,6 +577,12 @@ html[data-theme="dark"] .case-meter__ring span { background: #0f172a; }
 .case-docstats, .case-links { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .case-docstats li { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; }
 .case-docstats strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Stage history and earlier team members on the case page (S3-02, A3-03) */
+.case-history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 340px; overflow-y: auto; }
+.case-history li { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--brand-soft, #c7d2fe); font-size: 0.84rem; color: var(--ink); }
+.case-history small { color: var(--muted); font-size: 0.76rem; }
+.case-history__note { font-style: italic; overflow-wrap: anywhere; }
+.case-history__sub { margin: 14px 0 6px; font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .case-links a { display: flex; align-items: center; gap: 8px; overflow: hidden; color: var(--brand); font-size: 0.85rem; font-weight: 500; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .case-links a:hover { text-decoration: underline; text-underline-offset: 2px; }
 

@@ -150,6 +150,17 @@ def advance_case_if_paid(db: Session, inv: Invoice, actor_account_id: str | None
 
 # ── Client side ───────────────────────────────────────────────────────────────
 
+def other_year_dues(db: Session, client_id: str, filing: TaxFiling | None) -> list[int]:
+    """Tax years (other than the one on screen) with an issued invoice still to pay. Make Payment only lists the selected
+    year's invoices, so it points the client to these (tester report A4-03, Dec 2026: an issued invoice looked missing
+    because the portal was on a different year)."""
+    q = (db.query(TaxFiling.tax_year).join(Invoice, Invoice.case_id == TaxFiling.id)
+         .filter(Invoice.client_id == client_id, Invoice.status.in_(OPEN)))
+    if filing:
+        q = q.filter(TaxFiling.id != filing.id)
+    return sorted({y for (y,) in q.all()}, reverse=True)
+
+
 def client_billing(db: Session, client_id: str, filing: TaxFiling | None) -> dict:
     """Open invoices with balances, and every payment, for one client's filing."""
     if not filing or filing.client_id != client_id:

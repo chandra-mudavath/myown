@@ -72,7 +72,14 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in _SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
+    # Signed-in pages are never kept by the browser, so Back after signing out can't show them again (C11-01, E3-01)
+    if (request.url.path.startswith(_PRIVATE_PREFIXES)
+            and response.headers.get("content-type", "").startswith("text/html")):
+        response.headers["Cache-Control"] = "no-store"
     return response
+
+
+_PRIVATE_PREFIXES = ("/client", "/staff", "/admin", "/hr", "/chat", "/auth/change-password")
 
 
 # Idle timeout: each request renews the sign-in cookie, so only doing nothing for SESSION_IDLE_MINUTES signs out

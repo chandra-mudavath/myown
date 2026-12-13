@@ -41,6 +41,8 @@ document.addEventListener("DOMContentLoaded", () => {
             menu.classList.toggle("hidden", !isOpen);
             menu.classList.toggle("mobile-open", isOpen);
             menuButton.setAttribute("aria-expanded", String(isOpen));
+            // the page behind the open menu doesn't scroll (P1-04)
+            document.documentElement.classList.toggle("menu-lock", isOpen);
         });
 
         menu.querySelectorAll("a").forEach((link) => {
@@ -49,6 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 menu.classList.add("hidden");
                 menu.classList.remove("mobile-open");
                 menuButton.setAttribute("aria-expanded", "false");
+                document.documentElement.classList.remove("menu-lock");
             });
         });
     }
@@ -169,7 +172,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.scrollTo({ top: 0, behavior: "smooth" });
                 return;
             }
-            target.scrollIntoView({ behavior: "smooth" });
+            // The header is fixed (and taller since the bigger logo), so a plain scrollIntoView left the section
+            // heading under it. Land the heading just below the header's real height instead.
+            const header = document.querySelector(".site-header, header");
+            const heading = target.querySelector(".section-header, h2") || target;
+            const gap = (header ? header.getBoundingClientRect().height : 0) + 20;
+            window.scrollTo({ top: Math.max(0, heading.getBoundingClientRect().top + window.scrollY - gap), behavior: "smooth" });
         });
     });
 

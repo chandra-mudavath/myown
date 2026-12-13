@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation
 
 from sqlalchemy.orm import Session
 
-from app.core.config import settings as app_config
 from app.modules.hr.models.records import LeaveType
 from app.platform.models.lookups import DocumentCategory, DocumentType
 from app.platform.models.system import AppSetting, AuditLog
@@ -19,10 +18,14 @@ from app.platform.models.system import AppSetting, AuditLog
 # (key, label, default, kind)
 FIELDS = [
     # Letterhead and signature on every HR document
-    ("company_name", "Company name", app_config.APP_NAME, "text"),
-    ("company_address", "Registered address", "", "text"),
-    ("company_phone", "Phone", "", "text"),
-    ("company_website", "Website", "covrenttax.com", "text"),
+    ("company_name", "Company name", "Covrent Tax", "text"),
+    ("company_legal_name", "Registered company name (top right, above the address)", "Covrent Tax Solutions Private Limited", "text"),
+    ("company_address", "Registered address (lines as on the letterhead)", "3rd Floor, N.V. Plaza, Dwarakapuri Colony,\n"
+     "Punjagutta, Hyderabad, Telangana – 500082", "textarea"),
+    ("company_phone", "Phone", "9542816667", "text"),
+    ("company_website", "Website", "www.covrenttax.com", "text"),
+    ("letterhead_email", "Email on the letterhead (default for new documents, and payslips)", "hr@covrenttax.com", "text"),
+    ("company_cin", "CIN (under the website)", "U69200TS2026PTC226019", "text"),
     ("company_reg", "Registration details (footer)", "", "text"),
     ("signatory_name", "Authorised signatory", "", "text"),
     ("signatory_title", "Signatory's designation", "HR Manager", "text"),
@@ -32,21 +35,22 @@ FIELDS = [
     # Working time
     ("week_offs", "Week offs", "SAT,SUN", "weekdays"),
     ("check_in_cutoff", "Check in by (24h, e.g. 10:00)", "10:00", "time"),
-    ("working_hours", "Working hours (shown in offer letters)", "Monday to Friday, 10:00 AM to 7:00 PM", "text"),
-    # Offer letter pages (one paragraph or point per line)
-    ("about_company", "About the company", "CovrentTax prepares and files US tax returns for individuals and businesses: "
-     "individual and business returns, amendments and extensions, FBAR and FATCA reporting, ITIN applications and tax "
-     "planning. Our team works with clients from the first document to the IRS acknowledgement.", "textarea"),
-    ("work_culture", "Work culture", "We take ownership of every return we work on and check our work before it reaches a client.\n"
-     "We keep client information private and share it only with the people working on the case.\n"
-     "We ask for help early and explain our reasoning, so reviews are quick and learning is shared.\n"
-     "We respect each other's time: meetings start on time and messages get a reply within the working day.", "textarea"),
-    ("policies", "Policies", "Code of conduct: treat colleagues and clients with respect; harassment of any kind is not tolerated.\n"
-     "Confidentiality: client and company information stays within the company, during and after your employment.\n"
-     "Data security: use only company systems and accounts for client work; never copy client data to personal devices.\n"
-     "Attendance: check in from the staff portal each working day; apply for leave in advance through the portal.\n"
-     "Background verification: this offer depends on satisfactory verification of your documents and previous employment.\n"
-     "Notice period: either side may end the employment with written notice as stated in this letter.", "textarea"),
+    ("working_hours", "Working hours", "Monday to Friday, 10:00 AM to 7:00 PM", "text"),
+    # Offer letter (one point per line)
+    ("offer_terms", "Terms and conditions", "Perform your assigned responsibilities sincerely and maintain professional "
+     "standards and conduct towards colleagues and management.\n"
+     "Comply with company policies, procedures and workplace guidelines, and use company resources and systems only for "
+     "authorized business purposes.\n"
+     "Maintain strict confidentiality of company information, client details, taxpayer information, tax returns and "
+     "financial records.\n"
+     "Your employment is governed by applicable company policies and employment conditions communicated to you.", "textarea"),
+    ("offer_documents", "Documents required at the time of joining", "Updated Resume.\n"
+     "Aadhaar Card or other valid Government ID: copy, and original for verification.\n"
+     "PAN Card: copy, and original for verification.\n"
+     "Educational certificates (SSC to Post-Graduation): originals for verification, copies for records.\n"
+     "Two recent passport-size photographs.\n"
+     "Bank account details for salary processing.\n"
+     "Signed duplicate copy of this offer letter.", "textarea"),
     # Payslip breakup of the monthly salary
     ("basic_pct", "Basic, % of monthly salary", "50", "number"),
     ("hra_pct", "HRA, % of monthly salary", "25", "number"),

@@ -39,8 +39,8 @@
     <div data-cx-tabs data-cx-hash>
         <div class="cx-tabs__list" role="tablist" aria-label="Personal info sections">
             <button class="cx-tab" role="tab" aria-selected="true" aria-controls="taxpayer">{{ ci("user") }} Taxpayer details</button>
-            <button class="cx-tab" role="tab" aria-controls="address">{{ ci("dashboard") }} Mailing address</button>
-            <button class="cx-tab" role="tab" aria-controls="contact">{{ ci("phone") }} Contact</button>
+            <button class="cx-tab" role="tab" aria-controls="address">{{ ci("dashboard") }} Address &amp; contact</button>
+            {#- The Contact tab was merged into this one (client feedback, Dec 2026) -#}
             <button class="cx-tab" role="tab" aria-controls="return-type">{{ ci("globe") }} Type of return</button>
             <button class="cx-tab" role="tab" aria-controls="marital">{{ ci("user") }} Marital status</button>
             <button class="cx-tab" role="tab" aria-controls="dependents">{{ ci("users") }} Dependents</button>
@@ -54,7 +54,7 @@
                         <h2 class="cx-card__title" id="personal-title">{{ ci("user") }} Taxpayer <span class="cx-accent">details</span></h2>
                         <p class="cx-card__sub">Enter your name exactly as it appears on your SSN card.</p>
                     </div>
-                    <button class="cx-btn cx-btn--soft cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
+                    <button class="cx-btn cx-btn--primary cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
                 </div>
                 <div class="cx-card__body">
                     {#- All required (client feedback, Nov 2026). The SSN is never sent back to the page: it shows masked,
@@ -98,7 +98,7 @@
                         <div class="cx-field">
                             <label class="cx-label" for="pf-email">Login email</label>
                             <input class="cx-input" id="pf-email" value="{{ profile.email }}" readonly />
-                            <span class="cx-hint">Change it from the Contact tab.</span>
+                            <span class="cx-hint">Change it from the Address &amp; contact tab.</span>
                         </div>
                     </div>
                 </div>
@@ -109,15 +109,16 @@
             </form>
         </section>
 
-        {# ── Address ────────────────────────────── #}
-        <section class="cx-panel cx-card profile-section" role="tabpanel" id="address" aria-labelledby="address-title" hidden>
-            <form data-form="address" data-endpoint="/client/api/address">
+        {# ── Address & contact: Contact was its own tab until Dec 2026. Each form below is its own edit unit
+              (profile.js works on the nearest .profile-section), so address and phone still save separately. ── #}
+        <section class="cx-panel cx-card" role="tabpanel" id="address" aria-labelledby="address-title" hidden>
+            <form class="profile-section" data-form="address" data-endpoint="/client/api/address">
                 <div class="cx-card__head">
                     <div>
                         <h2 class="cx-card__title" id="address-title">{{ ci("dashboard") }} Mailing <span class="cx-accent">address</span></h2>
                         <p class="cx-card__sub">Where the IRS and your tax team can reach you by post.</p>
                     </div>
-                    <button class="cx-btn cx-btn--soft cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
+                    <button class="cx-btn cx-btn--primary cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
                 </div>
                 <div class="cx-card__body">
                     <div class="cx-form-grid">
@@ -152,17 +153,15 @@
                     <button class="cx-btn cx-btn--primary save-button" type="submit">Save changes</button>
                 </div>
             </form>
-        </section>
 
-        {# ── Contact ────────────────────────────── #}
-        <section class="cx-panel cx-card profile-section" role="tabpanel" id="contact" aria-labelledby="contact-title" hidden>
-            <form data-form="contact" data-endpoint="/client/api/contact">
+            {# ── Contact ── #}
+            <form class="profile-section cx-merged-part" id="contact" data-form="contact" data-endpoint="/client/api/contact">
                 <div class="cx-card__head">
                     <div>
                         <h2 class="cx-card__title" id="contact-title">{{ ci("phone") }} Contact <span class="cx-accent">information</span></h2>
                         <p class="cx-card__sub">We use these for filing updates and security alerts.</p>
                     </div>
-                    <button class="cx-btn cx-btn--soft cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
+                    <button class="cx-btn cx-btn--primary cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
                 </div>
                 <div class="cx-card__body">
                     <div class="cx-form-grid">
@@ -239,6 +238,17 @@
                             <label class="cx-label" for="rt-visa-other">Current visa name<span class="cx-req">*</span></label>
                             <input class="cx-input" id="rt-visa-other" name="visa_type_other" maxlength="60" required
                                    value="{{ residency.get('visa_type_other', '') }}" placeholder="e.g. O-1, TN, E-2" />
+                        </div>
+                        {#- One visa in the year: its own From / To dates (with 2-3 visas the earlier-visa rows below carry them) -#}
+                        <div class="cx-span-2 cx-form-grid" data-cx-show-when="visa_count=1" hidden>
+                            <div class="cx-field">
+                                <label class="cx-label" for="rt-visa-from">Current visa valid from<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="rt-visa-from" name="visa_from" type="date" required value="{{ residency.get('visa_from', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="rt-visa-to">Current visa valid to<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="rt-visa-to" name="visa_to" type="date" required value="{{ residency.get('visa_to', '') }}" />
+                            </div>
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="rt-entry">Date of first entry into the US</label>
@@ -384,7 +394,7 @@
                 </ul>
             </div>
             {% endif %}
-            <form method="post" action="/client/profile/dependents">{# was data-cx-demo (nothing saved) #}
+            <form method="post" action="/client/profile/dependents" id="dep-add-form">{# was data-cx-demo (nothing saved) #}
                 <div class="cx-card__body">
                     {% if form_for == "dependents" and form_error %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ form_error }}</p></div>{% endif %}
                     {% if form_for == "dependents" and form_saved %}<div class="cx-alert cx-alert--success" role="status" style="margin-bottom:1rem;">{{ ci("check-circle") }}<p>{{ form_saved }} Your tax team can see it now. <a class="cx-link" href="/client/tax-notes">Next: Tax Notes &rarr;</a></p></div>{% endif %}
@@ -398,14 +408,14 @@
                             <input class="cx-input" id="dp-last" name="dep_last" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required />
                         </div>
                         <div class="cx-field">
-                            <label class="cx-label" for="dp-rel">Relationship</label>
-                            <select class="cx-select" id="dp-rel" name="dep_rel">
-                                <option>Son</option><option>Daughter</option><option>Parent</option><option>Other</option>
+                            <label class="cx-label" for="dp-rel">Relationship<span class="cx-req">*</span></label>
+                            <select class="cx-select" id="dp-rel" name="dep_rel" required>
+                                <option value="">Select</option><option>Son</option><option>Daughter</option><option>Parent</option><option>Other</option>
                             </select>
                         </div>
                         <div class="cx-field">
-                            <label class="cx-label" for="dp-dob">Date of birth</label>
-                            <input class="cx-input" id="dp-dob" name="dep_dob" type="date" />
+                            <label class="cx-label" for="dp-dob">Date of birth<span class="cx-req">*</span></label>
+                            <input class="cx-input" id="dp-dob" name="dep_dob" type="date" required />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label">ID type</label>
@@ -422,8 +432,8 @@
                                    pattern="\d{3}-?\d{2}-?\d{4}" placeholder="123-45-6789" />
                         </div>
                         <div class="cx-field">
-                            <label class="cx-label" for="dp-months">Months lived with you</label>
-                            <input class="cx-input" id="dp-months" name="dep_months" type="number" min="0" max="12" placeholder="12" />
+                            <label class="cx-label" for="dp-months">Months lived with you<span class="cx-req">*</span></label>
+                            <input class="cx-input" id="dp-months" name="dep_months" type="number" min="0" max="12" placeholder="12" required />
                         </div>
                     </div>
                 </div>
@@ -432,7 +442,9 @@
                 </div>
             </form>
             {#- Save button (client feedback, Nov 2026): confirms the list, also when there are no dependents -#}
-            <form method="post" action="/client/profile/dependents" class="cx-card__foot" style="justify-content:space-between;flex-wrap:wrap;gap:.75rem;">
+            {#- Typed details left in the Add form would be lost: ask to add them first (bug #3) -#}
+            <form method="post" action="/client/profile/dependents" class="cx-card__foot" style="justify-content:space-between;flex-wrap:wrap;gap:.75rem;"
+                  onsubmit="var f=document.getElementById('dep-add-form');if(f&&(f.dep_first.value.trim()||f.dep_last.value.trim())){f.reportValidity()&&f.requestSubmit();return false;}">
                 <input type="hidden" name="action" value="done" />
                 <p class="cx-hint" style="margin:0;">{% if dependents %}{{ dependents | length }} dependent{{ 's' if dependents | length != 1 else '' }} added.{% else %}No dependents? Just save.{% endif %}</p>
                 <button class="cx-btn cx-btn--primary" type="submit">Save &amp; continue {{ ci("arrow-right", "ci ci--sm") }}</button>

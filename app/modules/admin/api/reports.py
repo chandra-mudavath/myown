@@ -54,8 +54,10 @@ def admin_report_csv(report: str, account: AdminAccount, db: Session = Depends(g
                      days: int = 7, start: str = "", end: str = ""):
     if report == "filings-by-stage":
         data = rpt.filings_by_stage(db)
-        return _csv("filings-by-stage.csv", ["Stage", "Code", *map(str, data["years"]), "Total"],
-                    [[r["name"], r["code"], *r["by_year"], r["total"]] for r in data["rows"]])
+        # same columns and Total row as the screen (A6-01: had an extra Code column and no Total row)
+        return _csv("filings-by-stage.csv", ["Stage", *map(str, data["years"]), "Total"],
+                    [[r["name"], *r["by_year"], r["total"]] for r in data["rows"]]
+                    + [["Total", *data["year_totals"], data["total"]]])
     if report == "stuck-cases":
         days = _clamp_days(days)
         return _csv(f"stuck-cases-{days}d.csv", ["Case", "Client", "Tax year", "Stage", "In stage since", "Days", "Moved by"],

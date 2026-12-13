@@ -972,7 +972,9 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 
 /* Details table under a question answered Yes (Tax Notes) */
 .cx-q { flex-wrap: wrap; }
-.cx-qdetail { display: grid; gap: 0.6rem; flex-basis: 100%; justify-items: start; padding-left: calc(28px + 1rem); }
+/* minmax(0, 1fr): wide detail tables scroll inside their box instead of widening the sheet on phones
+   (Tax Notes Income sheet mobile report) */
+.cx-qdetail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; flex-basis: 100%; min-width: 0; justify-items: start; padding-left: calc(28px + 1rem); }
 .cx-qdetail[hidden] { display: none; }
 .cx-qdetail .cx-table-wrap { width: 100%; border: 1px solid var(--cx-border); border-radius: 10px; }
 .cx-table--form th, .cx-table--form td { padding: 0.45rem 0.5rem; }
@@ -1019,6 +1021,9 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 .cx-alert p { margin: 0; }
 .cx-alert p + p { margin-top: 0.3rem; }
 .cx-alert--warn { border-left-color: var(--cx-amber); background: var(--cx-amber-soft); }
+/* "Invoice on another year" notice on Make Payment: the year is a small post form styled as a link */
+.cx-alert .cx-inline-form { display: inline; margin: 0; padding: 0; }
+.cx-alert .cx-link-btn { display: inline; min-height: 0; min-width: 0; margin: 0; padding: 0; border: 0; color: var(--cx-brand); background: none; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 .cx-alert--warn .ci { color: var(--cx-amber); }
 .cx-alert--success { border-left-color: var(--cx-green); background: var(--cx-green-soft); }
 .cx-alert--success .ci { color: var(--cx-green); }
@@ -1045,7 +1050,9 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 .cx-empty .cx-btn { margin-top: 0.6rem; }
 
 /* ── Table ────────────────────────────── */
-.cx-table-wrap { overflow-x: auto; }
+/* position: relative keeps screen-reader-only header labels (position: absolute) inside the scroll box,
+   otherwise they widen the whole page on phones (Tax Notes Income sheet report) */
+.cx-table-wrap { overflow-x: auto; position: relative; }
 .cx-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 .cx-table th { padding: 0.7rem 1rem; border-bottom: 1px solid var(--cx-border); background: var(--cx-card-2); color: var(--cx-muted); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.06em; text-align: left; text-transform: uppercase; white-space: nowrap; }
 .cx-table td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--cx-border); vertical-align: middle; }
@@ -1366,19 +1373,19 @@ html[data-theme="dark"] body.cx-body {
     --rail-bg: #050a17;
 }
 
-/* ── Rail ── */
+/* ── Sidebar ──
+   Always open on desktop (owner's request, Dec 2026). It was a 76px icon rail that opened on mouse-over:
+     .cx-body .cx-sidebar { width: var(--cx-rail-w); overflow: hidden; transition: width .22s ease, box-shadow .22s ease; }
+     .cx-body .cx-sidebar:hover, .cx-body .cx-app.is-open .cx-sidebar { width: var(--cx-sidebar-w); box-shadow: ...; }
+   with the "Collapsed: hide text" rules below. To bring the rail back, restore those and the cx-main margins. */
 .cx-body .cx-sidebar {
-    width: var(--cx-rail-w);
-    overflow: hidden;
+    width: var(--cx-sidebar-w);
+    overflow-x: hidden;
+    overflow-y: auto;  /* short screens: the menu scrolls instead of running under Log out */
     background: var(--rail-bg);
     border-right: 0;
-    transition: width 0.22s ease, box-shadow 0.22s ease;
 }
-.cx-body .cx-sidebar:hover,
-.cx-body .cx-app.is-open .cx-sidebar {
-    width: var(--cx-sidebar-w);
-    box-shadow: 20px 0 50px -20px rgba(0, 0, 0, 0.45);
-}
+.cx-body .cx-app.is-open .cx-sidebar { box-shadow: 20px 0 50px -20px rgba(0, 0, 0, 0.45); }
 .cx-body .cx-brand { padding: 1.1rem 1.1rem 0.9rem 1.3rem; white-space: nowrap; }
 .cx-body .cx-brand__mark { flex: none; background: linear-gradient(135deg, #2563eb, #1d4ed8); box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.8); }
 .cx-body .cx-nav__item { white-space: nowrap; padding: 0.6rem 0.9rem; }
@@ -1390,23 +1397,14 @@ html[data-theme="dark"] body.cx-body {
 .cx-body .cx-yearpick,
 .cx-body .cx-helpcard { white-space: nowrap; }
 
-/* Collapsed: hide text, keep icons centred */
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-brand__name,
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-nav__item span,
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-helpcard,
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-yearpick { opacity: 0; pointer-events: none; }
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-nav__label { visibility: hidden; height: 6px; margin: 0; }
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-yearpick { height: 0; margin: 0; padding: 0; border: 0; }
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-helpcard { height: 0; margin: 0; padding: 0; }
-.cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-nav__group + .cx-nav__group { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid var(--cx-side-line); }
-.cx-body .cx-brand__name,
-.cx-body .cx-nav__item span,
-.cx-body .cx-yearpick,
-.cx-body .cx-helpcard { transition: opacity 0.18s ease; }
+/* Collapsed rail rules (hide text on the 76px rail until mouse-over) removed with the rail, Dec 2026:
+   .cx-body .cx-app:not(.is-open) .cx-sidebar:not(:hover) .cx-brand__name / .cx-nav__item span / .cx-helpcard /
+   .cx-yearpick { opacity: 0 } and .cx-nav__label { visibility: hidden }, plus cx-main margin-left: var(--cx-rail-w). */
 
-.cx-body .cx-main { margin-left: var(--cx-rail-w); }
+/* There is no collapse button on desktop, so an old "collapsed" choice saved in the browser must not hide the menu */
+.cx-body .cx-main,
+.cx-body .cx-app.is-collapsed .cx-main { margin-left: var(--cx-sidebar-w); }
 .cx-body .cx-app.is-collapsed .cx-sidebar { transform: none; }
-.cx-body .cx-app.is-collapsed .cx-main { margin-left: var(--cx-rail-w); }
 
 /* ── Workspace ── */
 .cx-body .cx-topbar { height: 56px; background: rgba(255, 255, 255, 0.85); border-bottom-color: rgba(0, 0, 0, 0.08); backdrop-filter: blur(10px); }
@@ -1740,3 +1738,6 @@ html[data-theme="dark"] .cx-paydlg, html[data-theme="dark"] .cx-paydlg__main { b
 .cx-legendkeys { line-height: 1.45; }
 .cx-cheque__top span:last-child, .cx-cheque__micr span { white-space: nowrap; }
 .cx-cheque__micr { gap: .35rem; }
+
+/* Address & contact tab (Dec 2026): the Contact form now sits under the Mailing address form in the same card */
+.cx-merged-part { border-top: 1px solid var(--cx-border); }

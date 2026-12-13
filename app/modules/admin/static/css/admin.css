@@ -90,6 +90,8 @@ html[data-theme="dark"] .admin-nav-item.active span { color: #fff; background: r
 .admin-welcome .admin-kicker { color: rgba(255, 255, 255, .85); }
 .admin-welcome h1 { margin: 0; color: #fff; font: 700 clamp(1.55rem, 2.4vw, 2rem)/1.15 var(--font-heading); letter-spacing: -.02em; }
 .admin-welcome p { margin: 9px 0 0; color: rgba(255, 255, 255, .92); font-size: .92rem; }
+/* Breathing room between the page banner and section tabs / notices right under it (tester report, Dec 2026) */
+.admin-welcome + .admin-chips, .admin-welcome ~ .admin-alert { margin-top: 20px; }
 .admin-section { margin-top: 24px; }
 .admin-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .admin-section-heading h2, .admin-rail-section h2 { margin: 0; color: var(--ink); font: 600 1.12rem var(--font-heading); letter-spacing: -.01em; }
@@ -120,7 +122,10 @@ html[data-theme="dark"] .admin-stat-card.teal { color: #4ade80; }
 .admin-period { padding: 4px 10px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); background: var(--surface-soft); font-size: .7rem; font-weight: 700; }
 .progress-track { display: flex; gap: 2px; height: 12px; overflow: hidden; border-radius: 999px; background: transparent; }
 .progress-segment { display: block; height: 100%; min-width: 6px; }
-.progress-labels { display: flex; justify-content: space-between; margin-top: 10px; color: var(--muted); font-size: .74rem; font-weight: 600; }
+/* Legend with colour dots: space-between left the middle label floating away from its segment (tester report, Dec 2026) */
+.progress-labels { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; color: var(--muted); font-size: .74rem; font-weight: 600; }
+.progress-labels span { display: inline-flex; align-items: center; gap: 7px; }
+.progress-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; }
 .business-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .business-grid > a { color: inherit; text-decoration: none; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .business-grid > a:hover { transform: translateY(-2px); box-shadow: var(--admin-shadow-hover); }
@@ -1066,7 +1071,11 @@ body.admin-drawer-open { overflow: hidden; }
 .admin-answers li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .admin-answers li.is-yes strong { color: var(--amber); }
 .admin-answers small.admin-muted { margin-top: 2px; }
-.admin-card .admin-card-title + .admin-facts, .admin-card .admin-card-title + .admin-answers { margin-top: .4rem; }
+/* Room under a card heading's rule, so facts / tables don't touch it (tester report, Dec 2026) */
+.admin-card .admin-card-title + .admin-facts, .admin-card .admin-card-title + .admin-answers,
+.admin-card .admin-card-title + .admin-card-dl { margin-top: 1rem; }
+.admin-card .admin-card-title + .admin-table-panel { margin: 1rem 0 1.2rem; }
+.admin-card > .admin-card-title { margin-bottom: 1rem; }
 .admin-card .admin-note + .admin-note { margin-top: .5rem; }
 #personal, #tax-notes, #documents, #tax-summary, #payments, #bank, #fbar, #efile, #refund, #comments, #workflow { scroll-margin-top: 16px; }
 .admin-card p.admin-gap { margin-bottom: 1.2rem; }

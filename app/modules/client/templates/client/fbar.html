@@ -16,10 +16,9 @@
 <ul class="cx-checklist" style="margin-bottom: 1rem;">
     {% for a in items %}
     <li>{{ ci("bank") }}<div><strong>{{ a.institution }} · {{ a.number_masked }}</strong><span>{{ a.type }}{% if a.owner %} · {{ a.owner }}{% endif %} · max ${{ a.max_value }}</span></div>
-        <form method="post" action="/client/fbar" style="margin-left:auto;">
-            <input type="hidden" name="part" value="remove" /><input type="hidden" name="index" value="{{ a.index }}" />
-            <button class="cx-btn cx-btn--ghost cx-btn--sm" type="submit">Remove</button>
-        </form>
+        {#- The list sits inside the Part II / III form, so Remove submits its own form at the end of the page
+            (a form inside a form is dropped by the browser, and Remove then ran the add-account checks) (bug #4) -#}
+        <button class="cx-btn cx-btn--ghost cx-btn--sm" type="submit" form="fbar-remove-{{ a.index }}" style="margin-left:auto;">Remove</button>
     </li>
     {% endfor %}
 </ul>
@@ -264,5 +263,11 @@
             </form>
         </section>
     </div>
+    {#- One small form per saved account, used by its Remove button (bug #4) -#}
+    {% for a in (fb.get("separate") or []) + (fb.get("joint") or []) %}
+    <form id="fbar-remove-{{ a.index }}" method="post" action="/client/fbar" hidden>
+        <input type="hidden" name="part" value="remove" /><input type="hidden" name="index" value="{{ a.index }}" />
+    </form>
+    {% endfor %}
 </div>
 {% endblock %}

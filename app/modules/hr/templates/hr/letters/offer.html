@@ -1,147 +1,136 @@
 {% extends "hr/letters/_frame.html" %}
-{#- Offer letter, five pages: the offer, the company and its culture, policies, reporting and leave, then the
-    package breakup with the acceptance. Each page starts on a new sheet when printed. Company texts come
-    from HR Settings, leave types and holidays from the HR tables, the package from the monthly salary. -#}
-{%- set H = "font-family:Arial,sans-serif;" -%}
-{%- set eyebrow = H ~ "font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#2563eb;margin:0 0 4px;" -%}
-{%- set h2 = H ~ "font-size:20px;font-weight:bold;color:#1e2a4a;margin:0 0 14px;" -%}
-{%- set h3 = H ~ "font-size:14px;font-weight:bold;color:#1e2a4a;margin:18px 0 8px;" -%}
-{%- set td = "border:1px solid #e5e7eb;padding:6px 8px;" -%}
-{%- set tdl = td ~ "color:#6b7280;width:40%;" -%}
-{%- set th = "border:1px solid #e5e7eb;padding:6px 8px;background:#eff6ff;text-align:left;" -%}
-{%- set table = "border-collapse:collapse;width:100%;margin:8px 0 12px;" ~ H ~ "font-size:13px;" -%}
-{%- macro page(n) -%}
-<div style="page-break-before:always;break-before:page;border-top:1px dashed #cbd5e1;margin:30px 0 20px;padding-top:6px;{{ H }}font-size:10px;color:#9ca3af;text-align:right;">Page {{ n }} of 5 · {{ doc.document_number }}</div>
-{%- endmacro -%}
+{#- Offer letter, one page: the company letterhead (_frame.html, as letter_heads/Letter Head2.pdf) around the
+    content of letter_heads/CovrentTax_Offer_Letter_Clean_Final.pdf: "Letter of Offer" title, date, addressee,
+    employment details (with probation and notice), compensation, terms, documents to bring, signatory,
+    and candidate acceptance with the accept-by date.
+    Terms and the documents list come from HR Settings (Offer letter), one point per line.
+    Needs (besides the frame's): d, lines, fmt_dmy, dec, money, in_words. -#}
+{%- set o_ink = "#1f2937" -%}{%- set muted = "#6b7280" -%}{%- set navy = "#0f2a5c" -%}{%- set blue = "#2f6fd6" -%}
+{%- set line = "#d6deeb" -%}{%- set tint = "rgba(214,226,245,.45)" -%}
+{%- set o_name = company.company_name or 'Covrent Tax' -%}
+{%- set amount = money(d.monthly_salary) -%}
+{%- set rupees = "₹" ~ (amount[:-3] if amount.endswith('.00') else amount) ~ "/-" -%}
+{%- set bar = "margin:5px 0 3px;padding:2px 10px;background:" ~ navy ~ ";border-left:5px solid " ~ blue ~ ";color:#fff;font-size:11.5px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact;" -%}
+{%- set lab = "border:1px solid " ~ line ~ ";padding:2px 8px;background:rgba(226,234,246,.35);font-weight:bold;color:" ~ navy ~ ";width:21%;white-space:nowrap;" -%}
+{%- set val = "border:1px solid " ~ line ~ ";padding:2px 8px;width:29%;" -%}
+{%- set num = "vertical-align:top;width:24px;padding:1px 0;font-weight:bold;color:" ~ navy ~ ";" -%}
+{%- set rule = "border-bottom:1px solid " ~ navy ~ ";" -%}
+{%- set terms = lines(company.offer_terms) -%}
+{%- set docs = lines(company.offer_documents) -%}
+{%- set half = (docs | length + 1) // 2 -%}
+{%- set sans = "font-family:Arial,Helvetica,sans-serif;font-size:12.5px;line-height:1.28;color:" ~ o_ink ~ ";" -%}
 
-{% block letter_body %}
-{# ── Page 1: the offer ───────────────────────────────────────────────── #}
-<p style="margin:0;"><strong>{{ d.candidate_name }}</strong></p>
-{% if d.candidate_address %}<p style="margin:0 0 16px;white-space:pre-line;">{{ d.candidate_address }}</p>{% endif %}
-<p style="margin:16px 0;font-weight:bold;">Subject: Offer of employment: {{ d.designation }}</p>
-<p style="margin:0 0 10px;">Dear {{ d.candidate_name }},</p>
-<p style="margin:0 0 10px;">Thank you for the time you spent with us during the interviews. We are pleased to offer you the position of <strong>{{ d.designation }}</strong> in our {{ d.department }} team at {{ company.company_name }}. The main terms are below; the following pages tell you about the company, how we work, our policies, your first day and your leave, and the last page sets out your salary package.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    <tr><td style="{{ tdl }}">Designation</td><td style="{{ td }}"><strong>{{ d.designation }}</strong></td></tr>
-    <tr><td style="{{ tdl }}">Department</td><td style="{{ td }}">{{ d.department }}</td></tr>
-    {% if d.reporting_manager %}<tr><td style="{{ tdl }}">Reporting to</td><td style="{{ td }}">{{ d.reporting_manager }}</td></tr>{% endif %}
-    <tr><td style="{{ tdl }}">Work location</td><td style="{{ td }}">{{ d.work_location }}</td></tr>
-    <tr><td style="{{ tdl }}">Employment type</td><td style="{{ td }}">{{ d.employment_type }}</td></tr>
-    <tr><td style="{{ tdl }}">Date of joining</td><td style="{{ td }}">{{ fmt_date(d.joining_date) }}{% if d.reporting_time %}, {{ d.reporting_time }}{% endif %}</td></tr>
-    <tr><td style="{{ tdl }}">Monthly gross salary</td><td style="{{ td }}">{{ company.currency }} {{ money(d.monthly_salary) }} (details on page 5)</td></tr>
-    <tr><td style="{{ tdl }}">Probation</td><td style="{{ td }}">{{ d.probation_months | int }} months</td></tr>
-    <tr><td style="{{ tdl }}">Notice period after probation</td><td style="{{ td }}">{{ d.notice_days | int }} days</td></tr>
-    <tr><td style="{{ tdl }}">Please accept by</td><td style="{{ td }}"><strong>{{ fmt_date(d.accept_by) }}</strong></td></tr>
-</table>
-<p style="{{ h3 }}">In this letter</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ H }}font-size:13px;width:100%;">
-    {% for n, title in [(1, 'The offer'), (2, 'About ' ~ company.company_name ~ ' and how we work'), (3, 'Policies and working hours'), (4, 'Reporting, your first day and leave'), (5, 'Salary package and acceptance')] %}
-    <tr><td style="padding:3px 0;border-bottom:1px dotted #d1d5db;">{{ title }}</td><td style="padding:3px 0;border-bottom:1px dotted #d1d5db;text-align:right;color:#6b7280;">Page {{ n }}</td></tr>
-    {% endfor %}
-</table>
-
-{# ── Page 2: about the company, work culture ─────────────────────────── #}
-{{ page(2) }}
-<p style="{{ eyebrow }}">About us</p>
-<p style="{{ h2 }}">{{ company.company_name }}</p>
-{% for line in lines(company.about_company) %}<p style="margin:0 0 10px;">{{ line }}</p>{% endfor %}
-{% if company.company_address or company.company_website %}
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    {% if company.company_address %}<tr><td style="{{ tdl }}">Office</td><td style="{{ td }}">{{ company.company_address }}</td></tr>{% endif %}
-    {% if company.company_website %}<tr><td style="{{ tdl }}">Website</td><td style="{{ td }}">{{ company.company_website }}</td></tr>{% endif %}
-    {% if company.hr_email %}<tr><td style="{{ tdl }}">HR contact</td><td style="{{ td }}">{{ company.hr_email }}{% if company.hr_phone %} · {{ company.hr_phone }}{% endif %}</td></tr>{% endif %}
-</table>
-{% endif %}
-<p style="{{ eyebrow }}margin-top:22px;">Work culture</p>
-<p style="{{ h2 }}">How we work</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">
-    {% for line in lines(company.work_culture) %}
-    <tr><td style="vertical-align:top;width:22px;padding:4px 0;{{ H }}color:#2563eb;font-weight:bold;">&#10003;</td><td style="padding:4px 0;">{{ line }}</td></tr>
-    {% endfor %}
-</table>
-
-{# ── Page 3: policies, working hours ─────────────────────────────────── #}
-{{ page(3) }}
-<p style="{{ eyebrow }}">Policies</p>
-<p style="{{ h2 }}">What we expect from everyone</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">
-    {% for line in lines(company.policies) %}{% set parts = line.split(':', 1) %}
-    <tr><td style="vertical-align:top;width:26px;padding:6px 0;{{ H }}font-size:12px;color:#2563eb;font-weight:bold;">{{ loop.index }}.</td>
-        <td style="padding:6px 0;border-bottom:1px solid #f1f5f9;">{% if parts | length == 2 %}<strong>{{ parts[0] }}:</strong>{{ parts[1] }}{% else %}{{ line }}{% endif %}</td></tr>
-    {% endfor %}
-</table>
-<p style="{{ h3 }}">Working hours</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    <tr><td style="{{ tdl }}">Working days and hours</td><td style="{{ td }}">{{ company.working_hours }}</td></tr>
-    <tr><td style="{{ tdl }}">Week offs</td><td style="{{ td }}">{{ week_offs | join(', ') or '—' }}</td></tr>
-    <tr><td style="{{ tdl }}">Attendance</td><td style="{{ td }}">Check in from the staff portal by {{ company.check_in_cutoff }} on working days</td></tr>
-</table>
-
-{# ── Page 4: reporting, first day, leave ─────────────────────────────── #}
-{{ page(4) }}
-<p style="{{ eyebrow }}">Reporting</p>
-<p style="{{ h2 }}">Your first day</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    <tr><td style="{{ tdl }}">Date and time</td><td style="{{ td }}"><strong>{{ fmt_date(d.joining_date) }}</strong>{% if d.reporting_time %}, {{ d.reporting_time }}{% endif %}</td></tr>
-    <tr><td style="{{ tdl }}">Place</td><td style="{{ td }}">{{ d.work_location }}{% if company.company_address %}, {{ company.company_address }}{% endif %}</td></tr>
-    <tr><td style="{{ tdl }}">Reporting manager</td><td style="{{ td }}">{{ d.reporting_manager or 'HR will introduce you on the day' }}</td></tr>
-    <tr><td style="{{ tdl }}">Team</td><td style="{{ td }}">{{ d.department }}</td></tr>
-    <tr><td style="{{ tdl }}">HR contact</td><td style="{{ td }}">{{ company.hr_email }}{% if company.hr_phone %} · {{ company.hr_phone }}{% endif %}</td></tr>
-</table>
-<p style="{{ h3 }}">Please bring (original and one copy)</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;{{ H }}font-size:13px;">
-    {% for item in ['ID proof (Aadhaar, passport or voter ID)', 'PAN card', 'Address proof', 'Education certificates and mark sheets', "Previous employer's relieving letter and last 3 payslips", 'Two passport-size photographs', 'Bank account details (cancelled cheque or passbook page)'] %}
-    <tr><td style="vertical-align:top;width:22px;padding:3px 0;color:#2563eb;">&#9744;</td><td style="padding:3px 0;">{{ item }}</td></tr>
-    {% endfor %}
-</table>
-<p style="{{ eyebrow }}margin-top:22px;">Leave</p>
-<p style="{{ h2 }}">Leave and holidays</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    <tr><th style="{{ th }}">Leave type</th><th style="{{ th }}text-align:right;">Days a year</th><th style="{{ th }}">Paid</th><th style="{{ th }}">Unused days</th></tr>
-    {% for lt in leave_types %}
-    <tr><td style="{{ td }}">{{ lt.name }}</td><td style="{{ td }}text-align:right;">{{ lt.days_per_year if lt.days_per_year else 'As approved' }}</td>
-        <td style="{{ td }}">{{ 'Yes' if lt.is_paid else 'No' }}</td>
-        <td style="{{ td }}">{% if lt.carry_over %}Carried to next year{% if lt.max_carry_over is not none %} (up to {{ lt.max_carry_over }}){% endif %}{% else %}Lapse at year end{% endif %}</td></tr>
-    {% endfor %}
-</table>
-<p style="margin:0 0 10px;{{ H }}font-size:12px;color:#6b7280;">Leave for your first year is counted from your date of joining. Apply for leave through the staff portal; HR confirms it there. Week offs and company holidays inside your leave dates aren't counted.</p>
-{% if holidays %}
-<p style="{{ h3 }}">Company holidays {{ holiday_year }}</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    {% for h in holidays %}<tr><td style="{{ td }}width:30%;">{{ h.day.strftime('%d %b %Y') }}</td><td style="{{ td }}width:20%;color:#6b7280;">{{ h.day.strftime('%A') }}</td><td style="{{ td }}">{{ h.name }}</td></tr>{% endfor %}
-</table>
-{% endif %}
-
-{# ── Page 5: package breakup and acceptance ──────────────────────────── #}
-{{ page(5) }}
-<p style="{{ eyebrow }}">Compensation</p>
-<p style="{{ h2 }}">Salary package</p>
-<table role="presentation" cellpadding="0" cellspacing="0" style="{{ table }}">
-    <tr><th style="{{ th }}">Component</th><th style="{{ th }}text-align:right;">Per month ({{ company.currency }})</th><th style="{{ th }}text-align:right;">Per year ({{ company.currency }})</th></tr>
-    <tr><td colspan="3" style="{{ td }}{{ H }}font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#1e2a4a;background:#f8fafc;">A · Earnings</td></tr>
-    {% for label, amount in package.earnings %}<tr><td style="{{ td }}">{{ label }}</td><td style="{{ td }}text-align:right;">{{ money(amount) }}</td><td style="{{ td }}text-align:right;">{{ money(amount * 12) }}</td></tr>{% endfor %}
-    <tr><td style="{{ td }}font-weight:bold;">Gross salary (A)</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.gross) }}</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.gross * 12) }}</td></tr>
-    <tr><td colspan="3" style="{{ td }}{{ H }}font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#1e2a4a;background:#f8fafc;">B · Company contributions</td></tr>
-    <tr><td style="{{ td }}">Employer PF</td><td style="{{ td }}text-align:right;">{{ money(package.employer_pf) }}</td><td style="{{ td }}text-align:right;">{{ money(package.employer_pf * 12) }}</td></tr>
-    <tr style="background:#dbeafe;"><td style="{{ td }}font-weight:bold;">Cost to company (A + B)</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.ctc) }}</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.ctc * 12) }}</td></tr>
-    <tr><td colspan="3" style="{{ td }}{{ H }}font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:#1e2a4a;background:#f8fafc;">C · Usual monthly deductions</td></tr>
-    <tr><td style="{{ td }}">Employee PF</td><td style="{{ td }}text-align:right;">{{ money(package.employee_pf) }}</td><td style="{{ td }}text-align:right;">{{ money(package.employee_pf * 12) }}</td></tr>
-    {% if package.pt %}<tr><td style="{{ td }}">Professional tax</td><td style="{{ td }}text-align:right;">{{ money(package.pt) }}</td><td style="{{ td }}text-align:right;">{{ money(package.pt * 12) }}</td></tr>{% endif %}
-    <tr><td style="{{ td }}font-weight:bold;">Estimated take-home (A − C)</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.take_home) }}</td><td style="{{ td }}text-align:right;font-weight:bold;">{{ money(package.take_home * 12) }}</td></tr>
-</table>
-<p style="margin:0 0 10px;{{ H }}font-size:12px;color:#6b7280;">Annual cost to company: <strong style="color:#1f2937;">{{ company.currency }} {{ money(package.ctc * 12) }}</strong> ({{ in_words(package.ctc * 12) }}). PF is {{ package.pf_pct | int }}% of basic{% if package.pf_cap %}, up to {{ money(package.pf_cap) }} a month{% endif %}. Income tax (TDS) is deducted as per law and isn't included in the take-home figure. Salary is paid monthly by bank transfer and is confidential.</p>
-
-<div style="margin-top:28px;">
-    <div>For {{ company.company_name }},</div>
-    <div style="height:42px;"></div>
-    <div style="font-weight:bold;">{{ company.signatory_name or 'Authorised signatory' }}</div>
-    <div style="color:#6b7280;">{{ company.signatory_title }}</div>
-</div>
-<div style="margin-top:26px;border:1px solid #cbd5e1;border-radius:6px;padding:14px 16px;">
-    <div style="{{ H }}font-weight:bold;color:#1e2a4a;">Acceptance</div>
-    <p style="margin:6px 0 0;">I, {{ d.candidate_name }}, accept this offer of employment on the terms set out in this letter (pages 1 to 5).</p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:30px;"><tr>
-        <td>Signature: ______________________</td><td style="text-align:right;">Date: ______________</td></tr></table>
+{% block refline %}
+<div class="hr-offer" style="{{ sans }}">
+    {# title centred, the date on the same row at the right: no extra line, so the letter stays one page #}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:-2px 0 4px;">
+        <tr>
+            <td style="width:28%;"></td>
+            <td style="text-align:center;vertical-align:top;">
+                {# the divider is exactly as wide as the title: line, a small diamond, line #}
+                <div style="display:inline-block;">
+                    <div style="font-size:18px;font-weight:bold;letter-spacing:.06em;color:{{ navy }};">LETTER OF OFFER</div>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:5px;">
+                        <tr>
+                            <td style="width:50%;vertical-align:middle;"><div style="border-top:3px solid {{ blue }};"></div></td>
+                            <td style="padding:0 6px;vertical-align:middle;"><div style="width:9px;height:9px;background:{{ blue }};transform:rotate(45deg);-webkit-print-color-adjust:exact;print-color-adjust:exact;"></div></td>
+                            <td style="width:50%;vertical-align:middle;"><div style="border-top:3px solid {{ blue }};"></div></td>
+                        </tr>
+                    </table>
+                </div>
+            </td>
+            <td style="width:28%;vertical-align:bottom;text-align:right;font-size:12.5px;white-space:nowrap;"><strong style="color:{{ navy }};">Date:</strong> {{ fmt_dmy((doc.finalised_at or doc.created_at).date().isoformat()) if (doc.finalised_at or doc.created_at) else '' }}</td>
+        </tr>
+    </table>
 </div>
 {% endblock %}
-{% block signature %}{% endblock %}
+
+{% block letter_body %}
+<div style="{{ sans }}">
+    <p style="margin:2px 0 0;">To,</p>
+    <p style="margin:0;font-weight:bold;">{% if d.salutation %}{{ d.salutation }} {% endif %}{{ d.candidate_name }}</p>
+    {% if d.candidate_address %}<p style="margin:0;max-width:300px;white-space:pre-line;">{{ d.candidate_address }}</p>{% endif %}
+
+    <div style="margin:5px 0;padding:2px 10px;background:{{ tint }};border-left:5px solid {{ blue }};-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+        <strong style="color:{{ navy }};">Subject:</strong> Offer of Employment for the Position of <strong>{{ d.designation }}</strong>
+    </div>
+    <p style="margin:0 0 4px;">Dear {{ d.candidate_name }},</p>
+    <p style="margin:0;">With reference to the interview process, we are pleased to offer you the position of <strong>{{ d.designation }}</strong> at <strong>{{ o_name }}</strong>{% if 'Hyderabad' in (company.company_address or '') %}, Hyderabad{% endif %}. We are delighted to welcome you to our organization and look forward to your contribution towards our team's growth and success.</p>
+
+    {# ── Employment details ── #}
+    <div style="{{ bar }}">Employment details</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12.5px;">
+        <tr><td style="{{ lab }}">Employee Name</td><td style="{{ val }}">{{ d.candidate_name }}</td>
+            <td style="{{ lab }}">Designation</td><td style="{{ val }}"><strong style="color:{{ navy }};">{{ d.designation }}</strong></td></tr>
+        <tr><td style="{{ lab }}">Department</td><td style="{{ val }}">{{ d.department }}</td>
+            <td style="{{ lab }}">Employment Type</td><td style="{{ val }}">{{ d.employment_type }}</td></tr>
+        <tr><td style="{{ lab }}">Work Location</td><td style="{{ val }}">{{ d.work_location }}</td>
+            <td style="{{ lab }}">Gross Monthly Salary</td><td style="{{ val }}"><strong style="color:{{ navy }};">{{ rupees }}</strong></td></tr>
+        <tr><td style="{{ lab }}">Date of Joining</td><td style="{{ val }}">{{ fmt_dmy(d.joining_date) }}</td>
+            <td style="{{ lab }}">Reporting Time</td><td style="{{ val }}">{{ d.reporting_time or '—' }}</td></tr>
+        <tr><td style="{{ lab }}">Probation Period</td><td style="{{ val }}">{{ d.probation_months }} month{{ '' if (d.probation_months | string) == '1' else 's' }}</td>
+            <td style="{{ lab }}">Notice Period</td><td style="{{ val }}">{{ d.notice_days }} day{{ '' if (d.notice_days | string) == '1' else 's' }} (after probation)</td></tr>
+    </table>
+    <p style="margin:4px 0 0;"><strong style="color:{{ navy }};">Compensation:</strong> Your gross monthly salary will be <strong>{{ rupees }} (Rupees {{ in_words(dec(d.monthly_salary)) | replace(' only', ' Only') }})</strong>, subject to applicable statutory deductions, and will be credited monthly by bank transfer as per the company's payroll schedule. The detailed salary break-up will be shared at the time of joining.</p>
+
+    {# ── Terms ── #}
+    {% if terms %}
+    <div style="{{ bar }}">Terms &amp; conditions</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12.5px;">
+        {% for t in terms %}<tr><td style="{{ num }}padding-left:8px;">{{ loop.index }}.</td><td style="padding:1px 0;">{{ t }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+
+    {# ── Documents to bring ── #}
+    {% if docs %}
+    <div style="{{ bar }}">Documents required at the time of joining</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12.5px;">
+        <tr>
+            <td style="vertical-align:top;width:52%;padding-right:12px;border-right:1px solid {{ line }};">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    {% for t in docs[:half] %}<tr><td style="{{ num }}padding-left:8px;">{{ loop.index }}.</td><td style="padding:1px 0;">{{ t }}</td></tr>{% endfor %}
+                </table>
+            </td>
+            <td style="vertical-align:top;padding-left:14px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    {% for t in docs[half:] %}<tr><td style="{{ num }}">{{ half + loop.index }}.</td><td style="padding:1px 0;">{{ t }}</td></tr>{% endfor %}
+                </table>
+            </td>
+        </tr>
+    </table>
+    <p style="margin:4px 0 0;font-style:italic;color:{{ muted }};">Originals will be verified and returned to you on the same day.</p>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block signature %}
+<div style="{{ sans }}">
+    {# ── Signatory and candidate acceptance ── #}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;font-size:12.5px;page-break-inside:avoid;break-inside:avoid;">
+        <tr>
+            <td style="vertical-align:top;width:50%;padding-right:20px;">
+                <div>Thanking You,</div>
+                <div style="font-size:14px;font-weight:bold;color:{{ navy }};margin:1px 0 4px;">For {{ o_name | upper }}</div>
+                <div style="font-weight:bold;color:{{ navy }};margin-bottom:2px;">Authorized Signatory</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr><td style="width:96px;padding:2px 0;font-weight:bold;color:{{ navy }};">Name:</td><td style="padding:2px 8px;{{ rule }}">{{ company.signatory_name }}</td></tr>
+                    <tr><td style="padding:2px 0;font-weight:bold;color:{{ navy }};">Designation:</td><td style="padding:2px 8px;{{ rule }}">{{ company.signatory_title }}</td></tr>
+                    <tr><td style="padding:2px 0;font-weight:bold;color:{{ navy }};">Signature:</td><td style="padding:2px 8px;height:22px;{{ rule }}"></td></tr>
+                </table>
+            </td>
+            <td style="vertical-align:top;padding:0 0 0 14px;border-left:2px solid {{ blue }};">
+                {% if d.accept_by %}<div style="margin-bottom:2px;">Please accept this offer on or before <strong style="color:{{ navy }};">{{ fmt_dmy(d.accept_by) }}</strong>.</div>{% endif %}
+                <div style="font-weight:bold;color:{{ navy }};{% if not d.accept_by %}padding-top:16px;{% endif %}">Candidate Acceptance</div>
+                <div style="font-size:12px;font-style:italic;color:{{ muted }};margin-bottom:4px;">I accept this offer and agree to the terms stated above.</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                    <tr><td style="width:86px;padding:2px 0;font-weight:bold;color:{{ navy }};">Name:</td><td style="padding:2px 8px;height:18px;{{ rule }}"></td></tr>
+                    <tr><td style="padding:2px 0;font-weight:bold;color:{{ navy }};">Signature:</td><td style="padding:2px 8px;height:18px;{{ rule }}"></td></tr>
+                    <tr><td style="padding:2px 0;font-weight:bold;color:{{ navy }};">Date:</td><td style="padding:2px 8px;height:18px;{{ rule }}"></td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+</div>
+{% endblock %}

@@ -97,6 +97,57 @@ def form_to_dict(form: FormData, skip: set[str] = frozenset()) -> dict:
     return data
 
 
+# Tax Notes questions whose Yes answer opens detail fields (the others ask for an upload instead), and the
+# checks on those fields (C5-02, C5-04). Field names are <question>_<field> (rows: lists; grid: _taxpayer/_spouse).
+TAX_NOTES_DETAILS = {"inc_stayed_usa": "the states you lived in", "inc_rental": "the rental property",
+                     "exp_student_visa": "your first entry date and visa type"}
+_TN_MONEY = {"rent", "price", "mortgage_interest", "property_tax", "mortgage_insurance", "repairs", "advertising",
+             "legal_fees", "commission", "utilities", "misc"}
+_TN_PLACE = _re.compile(r"^[A-Za-z][A-Za-z .,&'()-]{0,99}$")
+_TN_VISA = _re.compile(r"^[A-Za-z][A-Za-z0-9 -]{0,19}$")
+
+
+def tax_notes_problem(data: dict, tax_year: int) -> str | None:
+    """Why a Tax Notes sheet can't be saved, or None."""
+    for q, what in TAX_NOTES_DETAILS.items():
+        if data.get(q) != "yes":
+            continue
+        # the Year box comes pre-filled, so it doesn't count as a detail
+        values = [v for k, v in data.items() if k.startswith(q + "_") and not k.endswith(("_note", "_year"))]
+        flat = [x for v in values for x in (v if isinstance(v, list) else [v])]
+        if not any(str(x).strip() for x in flat):
+            return f"You answered Yes: please give the details of {what}, or answer No."
+    for key, value in data.items():
+        items = value if isinstance(value, list) else [value]
+        field = key
+        for q in TAX_NOTES_DETAILS:
+            if key.startswith(q + "_"):
+                field = key[len(q) + 1:].removesuffix("_taxpayer").removesuffix("_spouse")
+        for raw in items:
+            v = str(raw).strip()
+            if not v:
+                continue
+            if field in _TN_MONEY:
+                try:
+                    amount = Decimal(v.replace(",", ""))
+                except InvalidOperation:
+                    return "Amounts must be numbers, e.g. 1250.00."
+                if not amount.is_finite() or amount < 0 or amount > Decimal("99999999.99") or amount.as_tuple().exponent < -2:
+                    return "Amounts must be 0 or more, at most 99,999,999.99, with up to 2 decimals."
+            elif field == "year" and key.startswith("inc_stayed_usa"):
+                if not (v.isdigit() and 1990 <= int(v) <= tax_year):
+                    return f"The tax year must be a 4-digit year up to {tax_year}."
+            elif field == "states" and not _TN_PLACE.match(v):
+                return "States resided: use letters only, e.g. New Jersey, Texas."
+            elif key == "exp_student_visa_visa" and not _TN_VISA.match(v):
+                return "Visa type: letters and numbers only, e.g. F-1 or J-1."
+    froms, tos = data.get("inc_stayed_usa_from") or [], data.get("inc_stayed_usa_to") or []
+    for start, end in zip(froms if isinstance(froms, list) else [froms], tos if isinstance(tos, list) else [tos]):
+        if start and end and end < start:
+            return "In the states you lived in, an end date is before its start date."
+    return None
+
+
 def save_section(db: Session, filing: TaxFiling, name: str, data: dict, account_id: str, *, merge: bool = False,
                  submitted: bool = False) -> FilingIntake:
     row = section(db, filing, name)
@@ -241,6 +292,14 @@ def residency_from_form(form) -> tuple[dict, str | None]:
     visa_type_other = _clean(form, "visa_type_other", 60) if visa_type == "Other" else ""
     if visa_type == "Other" and not visa_type_other:
         return {}, "Enter the name of your current visa."
+    # One visa in the year: its From / To dates are needed (client feedback, Dec 2026)
+    visa_from = visa_to = ""
+    if visa_count == "1":
+        visa_from, visa_to = _date(form, "visa_from"), _date(form, "visa_to")
+        if not visa_from or not visa_to:
+            return {}, "Enter the From and To dates of your current visa."
+        if visa_to < visa_from:
+            return {}, "Current visa: the end date is before the start date."
     earlier = []
     for i in range(1, int(visa_count)):
         kind = _pick(form, f"prev{i}_type", VISAS)
@@ -255,7 +314,8 @@ def residency_from_form(form) -> tuple[dict, str | None]:
     if not _yes_no(form, "days_183"):
         return {}, "Please answer: did you stay in the US for at least 183 days this year?"
     return {"nationality": nationality, "nationality_other": nationality_other, "visa_count": visa_count,
-            "visa_type": visa_type, "visa_type_other": visa_type_other, "earlier_visas": earlier,
+            "visa_type": visa_type, "visa_type_other": visa_type_other, "visa_from": visa_from, "visa_to": visa_to,
+            "earlier_visas": earlier,
             "first_entry": _date(form, "first_entry"), "days_183": _yes_no(form, "days_183")}, None
 
 
@@ -322,8 +382,15 @@ def dependent_from_form(form) -> tuple[dict, str | None]:
     first, last, err = _names(form, "dep_first", "dep_last", 40, "the dependent's")
     if err:
         return {}, err
+    # every field is required (bug #3: a dependent could be saved with only a name)
+    if not _pick(form, "dep_rel", RELATIONSHIPS):
+        return {}, "Choose the dependent's relationship to you."
+    if not _date(form, "dep_dob"):
+        return {}, "Enter the dependent's date of birth."
     months = _clean(form, "dep_months", 2)
-    if months and not (months.isdigit() and 0 <= int(months) <= 12):
+    if not months:
+        return {}, "Enter how many months the dependent lived with you (0 to 12)."
+    if not (months.isdigit() and 0 <= int(months) <= 12):
         return {}, "Months lived with you must be between 0 and 12."
     err = _birth_date_problem(_date(form, "dep_dob"))  # FIX-19
     if err:
@@ -364,12 +431,20 @@ def fbar_account_from_form(form, kind: str) -> tuple[dict, str | None]:
     p = kind
     acct = {"kind": kind, "type": _pick(form, f"{p}_type", ACCOUNT_TYPES), "institution": _clean(form, f"{p}_institution"),
             "number": _clean(form, f"{p}_number", 40), "address": _clean(form, f"{p}_address", 300)}
+    raw_max = str(form.get(f"{p}_max") or "").replace(",", "").strip()
     try:
-        max_value = Decimal(str(form.get(f"{p}_max") or "").replace(",", "").strip())
+        max_value = Decimal(raw_max)
     except InvalidOperation:
-        max_value = Decimal(-1)
-    if not (acct["type"] and acct["institution"] and acct["number"] and acct["address"]) or max_value < 0:
+        max_value = None
+    if not (acct["type"] and acct["institution"] and acct["number"] and acct["address"]) or not raw_max:
         return {}, "Fill in every field for the account, including its maximum value."
+    # a clear message for each wrong amount (C6-04)
+    if max_value is None or not max_value.is_finite():
+        return {}, "The maximum value must be a number, e.g. 12500.00."
+    if max_value < 0:
+        return {}, "The maximum value can't be negative. Enter 0 if the account was empty all year."
+    if max_value > Decimal("999999999999.99") or max_value.as_tuple().exponent < -2:
+        return {}, "Enter the maximum value in US dollars with at most 2 decimals (up to 999,999,999,999.99)."
     acct["max_value"] = str(max_value.quantize(Decimal("0.01")))
     if kind == "sep":
         acct["owner"] = _pick(form, "sep_owner", ("Taxpayer", "Spouse"))

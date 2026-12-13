@@ -5,6 +5,7 @@ when a browser is installed."""
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 
 import pytest
@@ -57,7 +58,7 @@ def test_generate_and_download_finalises_and_downloads(office, made):
     r = hr.get(f"/hr/documents/{doc_id}/pdf")
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
     assert r.content.startswith(b"%PDF")
-    assert 'filename="OL-' in r.headers["content-disposition"] and "Offer-letter_Meena-Shah.pdf" in r.headers["content-disposition"]
+    assert re.search(r'filename="CT-HR-\d{4}-0001_Offer-letter_Meena-Shah\.pdf"', r.headers["content-disposition"])
     assert "Meena Shah" in made[-1] and "@page" in made[-1]  # made from the print page
 
 
@@ -116,17 +117,41 @@ def test_month_payslips_as_zip(office, made):
     assert len(names) == 1 and names[0].startswith("PS-") and names[0].endswith("_Payslip_2026-11_Hema-R.pdf")
 
 
-def test_watermark_is_covrenttax_on_every_document(office):
-    env, hr = office["env"], office["hr"]
+def test_letterhead_and_watermark_on_every_document(office):
+    hr, sid = office["hr"], office["sid"]
     form = {**hr_settings.DEFAULTS, "company_name": "Some Other Name"}
     form.pop("emails_on")
     hr.post("/hr/settings", data=form)
-    doc_id = _doc_id(hr.post("/hr/documents", data=OFFER, follow_redirects=False).headers["location"])
+    doc_id = _doc_id(hr.post("/hr/documents", data={**APPOINTMENT, "staff_id": sid}, follow_redirects=False).headers["location"])
     page = hr.get(f"/hr/documents/{doc_id}").text
     assert documents.WATERMARK in page and "repeat-y" in page  # repeats down the page on screen
-    assert b"CovrentTax</text>" in __import__("base64").b64decode(documents.WATERMARK.split(",", 1)[1])
+    assert documents.LOGO in page  # company logo, whatever the company name says
+    for uri in (documents.WATERMARK, documents.LOGO):
+        assert uri.startswith("data:image/png;base64,")  # self-contained for print, PDF and email
+    assert "Punjagutta" in page and "Phone:</span> 9542816667" in page and "hr@covrenttax.com" in page
+    assert "Plan&nbsp;&nbsp;•&nbsp;&nbsp;File&nbsp;&nbsp;•&nbsp;&nbsp;Grow" in page
     printed = hr.get(f"/hr/documents/{doc_id}/print").text
-    assert "position: fixed" in printed  # one per printed / PDF page
+    assert "position: fixed" in printed  # watermark and footer on every printed / PDF page
+
+
+def test_offer_letter_uses_the_same_letterhead(office):
+    hr = office["hr"]
+    doc_id = _doc_id(hr.post("/hr/documents", data=OFFER, follow_redirects=False).headers["location"])
+    page = hr.get(f"/hr/documents/{doc_id}").text
+    assert documents.LOGO in page and documents.WATERMARK in page and "hr-offer" in page
+    assert "Plan&nbsp;&nbsp;•&nbsp;&nbsp;File&nbsp;&nbsp;•&nbsp;&nbsp;Grow" in page and "Email:</span> hr@covrenttax.com" in page
+
+
+def test_final_documents_store_text_only(office):
+    """The stored copy keeps markers, not the 130 KB of images (MySQL TEXT columns hold only 64 KB)."""
+    env, hr = office["env"], office["hr"]
+    doc_id = _doc_id(hr.post("/hr/documents", data={**OFFER, "action": "download"}, follow_redirects=False).headers["location"])
+    db = env["Session"]()
+    stored = db.get(HrDocument, doc_id).rendered_html
+    db.close()
+    assert "data:image" not in stored and "hr-image:logo" in stored and len(stored) < 60_000
+    page = hr.get(f"/hr/documents/{doc_id}").text
+    assert documents.LOGO in page and documents.WATERMARK in page and "hr-image:" not in page
 
 
 def test_pdf_maker_real():
@@ -137,3 +162,35 @@ def test_pdf_maker_real():
     except pdf.PdfUnavailable:
         pytest.skip("no Chromium on this machine")
     assert data.startswith(b"%PDF")
+
+
+def test_letterhead_email_is_chosen_per_document(office):
+    hr, sid = office["hr"], office["sid"]
+    assert 'value="hr@covrenttax.com"' in hr.get("/hr/documents/new?kind=OFFER").text  # pre-filled from HR Settings
+    offer = _doc_id(hr.post("/hr/documents", data={**OFFER, "letterhead_email": "careers@covrenttax.com"},
+                            follow_redirects=False).headers["location"])
+    assert "Email:</span> careers@covrenttax.com" in hr.get(f"/hr/documents/{offer}").text
+    letter = _doc_id(hr.post("/hr/documents", data={**APPOINTMENT, "staff_id": sid}, follow_redirects=False).headers["location"])
+    assert "Email:</span> hr@covrenttax.com" in hr.get(f"/hr/documents/{letter}").text  # blank: the settings email
+    r = hr.post("/hr/documents", data={**OFFER, "letterhead_email": "not-an-email"}, follow_redirects=False)
+    assert "enter an email address" in (r.text if r.status_code == 400 else hr.get(r.headers["location"]).text)
+
+
+def test_registered_name_above_the_address(office):
+    hr = office["hr"]
+    page = hr.get("/hr/documents/" + _doc_id(hr.post("/hr/documents", data=OFFER, follow_redirects=False).headers["location"])).text
+    assert page.index("Covrent Tax Solutions Private Limited</div>") < page.index("3rd Floor, N.V. Plaza") < page.index("Website:</span>")
+
+
+def test_cin_under_the_website_when_set(office):
+    hr = office["hr"]
+    doc_id = _doc_id(hr.post("/hr/documents", data=OFFER, follow_redirects=False).headers["location"])
+    assert "CIN:</span> <strong style=\"color:#1f2937;\">U69200TS2026PTC226019</strong>" in hr.get(f"/hr/documents/{doc_id}").text  # the company's CIN
+    form = {**hr_settings.DEFAULTS, "company_cin": ""}
+    form.pop("emails_on")
+    hr.post("/hr/settings", data=form)
+    assert "CIN:" not in hr.get(f"/hr/documents/{doc_id}").text  # cleared: no empty line
+    form = {**hr_settings.DEFAULTS, "company_cin": "U74999TG2026PTC123456"}
+    form.pop("emails_on")
+    hr.post("/hr/settings", data=form)
+    assert "CIN:</span> <strong style=\"color:#1f2937;\">U74999TG2026PTC123456</strong>" in hr.get(f"/hr/documents/{doc_id}").text

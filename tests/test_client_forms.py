@@ -85,7 +85,9 @@ def test_efile_authorization_is_saved_and_shown_to_staff(env):
     row, filing_id = _section(env, intake.EFILE)
     assert row.data["taxpayer_pin"] == "12345" and row.submitted_at
     assert "Signed" in client.get("/client/efile-authorization").text
-    assert "12345" in as_(env, "staff").get(f"/staff/cases/{filing_id}").text
+    # PINs are masked until someone on the case asks to see them (tester report, Dec 2026)
+    staff_page = as_(env, "staff").get(f"/staff/cases/{filing_id}").text
+    assert "12345" not in staff_page and "•••••" in staff_page
 
 
 def test_efile_needs_consent(env):

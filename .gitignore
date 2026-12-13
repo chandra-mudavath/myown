@@ -225,3 +225,6 @@ private_storage/
 
 # Word/Excel lock files created while a document is open
 ~$*
+
+# Original full-size images backed up by scripts/optimize_images.py (restore with --restore); not deployed
+image_originals/

@@ -818,7 +818,7 @@ def find_cases(db: Session, v: Viewer, q: str | None = None, limit: int = 15) ->
 
 def _case_url(v: Viewer, case_id: str) -> str:
     if v.client:
-        return "/client/filings"
+        return "/client/dashboard"  # My Filings was removed (Dec 2026)
     return f"/admin/cases/{case_id}" if v.is_admin else f"/staff/cases/{case_id}"
 
 
@@ -871,6 +871,8 @@ def serialize_threads(db: Session, v: Viewer, threads: list[ChatThread], unread:
             "title": title,
             "subtitle": subtitle,
             "initials": _initials(title) if t.kind == "DIRECT" else None,
+            # the other person's photo on a direct chat (S7-04)
+            "picture": next((names.get(m, {}).get("picture") for m in members if m != v.id), None) if t.kind == "DIRECT" else None,
             "case": {"id": t.case.id, "case_number": t.case.case_number, "tax_year": t.case.tax_year,
                      "url": _case_url(v, t.case.id)} if t.case else None,
             "status": t.status,
@@ -939,7 +941,8 @@ def thread_detail(db: Session, v: Viewer, t: ChatThread) -> dict:
     item["members"] = [
         {"account_id": r.account_id, "name": names.get(r.account_id, {}).get("name", "Unknown"),
          "role": names.get(r.account_id, {}).get("role", ""), "owner": r.member_role == "owner",
-         "initials": _initials(names.get(r.account_id, {}).get("name", "?"))}
+         "initials": _initials(names.get(r.account_id, {}).get("name", "?")),
+         "picture": names.get(r.account_id, {}).get("picture")}
         for r in rows
     ] if v.internal else []  # clients see "your tax team", not staff names
     item["topic"] = t.topic.name if t.topic else None
@@ -969,6 +972,9 @@ def serialize_messages(db: Session, v: Viewer, messages: list[ChatMessage]) -> l
                 "id": a.id, "name": a.original_filename, "size": a.file_size,
                 "url": f"/chat/attachments/{a.id}", "saved": bool(a.filing_document_id),
             })
+    # sender photos (S7-04); clients see "Your tax team" without staff photos
+    pictures = {a: n.get("picture") for a, n in account_names(db, {m.sender_account_id for m in messages
+                                                                    if m.sender_account_id}).items()}
     out = []
     for m in messages:
         deleted = m.deleted_at is not None
@@ -979,6 +985,7 @@ def serialize_messages(db: Session, v: Viewer, messages: list[ChatMessage]) -> l
             "mine": mine,
             "sender": m.sender_name if (v.internal or m.sender_type == "CLIENT") else "Your tax team",
             "sender_type": m.sender_type,
+            "sender_picture": pictures.get(m.sender_account_id) if (v.internal or m.sender_type == "CLIENT") else None,
             "visibility": m.visibility,
             "body": "" if deleted else m.body,
             "deleted": deleted,

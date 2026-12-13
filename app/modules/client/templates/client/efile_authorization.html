@@ -52,6 +52,10 @@
                     <div><dt>Tax year</dt><dd>{{ selected_year }}</dd></div>
                     <div><dt>Form</dt><dd>8879</dd></div>
                     <div><dt>Status</dt><dd>{% if efile_row %}Signed {{ efile_row.submitted_at.strftime('%b %d, %Y') }}{% else %}Awaiting signature{% endif %}</dd></div>
+                    {% if efile_row %}
+                    <div><dt>Taxpayer PIN</dt><dd class="cx-mono">{{ '•••••' if efile_row.data.taxpayer_pin else '—' }}</dd></div>
+                    {% if efile_row.data.spouse_pin %}<div><dt>Spouse PIN</dt><dd class="cx-mono">•••••</dd></div>{% endif %}
+                    {% endif %}
                 </dl>
             </div>
         </section>

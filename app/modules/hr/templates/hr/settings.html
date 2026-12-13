@@ -18,9 +18,9 @@
 
     <form method="post" action="/hr/settings" class="admin-form">
         {% for group, keys in [
-            ('Letterhead and signature', ['company_name', 'company_address', 'company_phone', 'company_website', 'company_reg', 'company_pf_code', 'signatory_name', 'signatory_title', 'hr_email', 'hr_phone', 'currency']),
+            ('Letterhead and signature', ['company_name', 'company_legal_name', 'company_address', 'company_phone', 'letterhead_email', 'company_website', 'company_cin', 'company_reg', 'company_pf_code', 'signatory_name', 'signatory_title', 'hr_email', 'hr_phone', 'currency']),
             ('Working time', ['check_in_cutoff', 'working_hours']),
-            ('Offer letter pages', ['about_company', 'work_culture', 'policies']),
+            ('Offer letter', ['offer_terms', 'offer_documents']),
             ('Payslip breakup', ['basic_pct', 'hra_pct', 'pf_pct', 'pf_cap', 'professional_tax']),
         ] %}
         <section class="admin-section">

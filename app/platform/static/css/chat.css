@@ -65,6 +65,8 @@ html[data-theme="dark"] .chat { --chat-bubble: rgba(30, 41, 59, 0.9); --chat-not
 .chat-avatar--case { background: #15803d; border-radius: 9px; }  /* white initials need 4.5:1 (FIX-25) */
 .chat-avatar--query { background: var(--amber); border-radius: 9px; font-size: 0.9rem; }
 .chat-avatar--xs { width: 24px; height: 24px; font-size: 0.58rem; }
+.chat-avatar--photo { object-fit: cover; background: var(--surface-2, #e5e7eb); padding: 0; }
+.chat-msg__by .chat-avatar--photo { width: 18px; height: 18px; vertical-align: middle; margin-right: 0.35rem; }
 
 /* list */
 .chat-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }

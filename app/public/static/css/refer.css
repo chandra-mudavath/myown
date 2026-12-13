@@ -641,6 +641,9 @@
     font-weight: 700;
 }
 
+.refer-help-link { align-items: center; display: inline-flex; gap: 0.45rem; overflow-wrap: anywhere; }
+.refer-help-link svg { fill: none; flex: none; height: 1rem; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; width: 1rem; }
+
 .refer-help-body a:hover {
     text-decoration: underline;
 }

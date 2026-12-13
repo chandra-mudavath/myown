@@ -18,9 +18,9 @@ from app.modules.hr.models.hr import HR
 from app.modules.hr.services import notify as hr_notify
 from app.modules.staff.models.staff import Staff
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services import access_log, payments as client_payments, tax_summary
+from app.platform.services import access_log, intake, payments as client_payments, tax_summary
 # The client tabs in the sidebar and the case details, as staff see them (client feedback, Nov 2026)
-from app.modules.staff.api.staff import _case_comments, _case_view, _client_nav, _client_nav_no_case, _intake_context
+from app.modules.staff.api.staff import _case_comments, _case_view, _client_nav, _client_nav_no_case, _intake_context, efile_pins
 from app.platform.services.catalog import (
     case_document_types,
     document_categories,
@@ -351,6 +351,9 @@ def admin_case_detail(
     if not filing:
         raise HTTPException(status_code=404, detail="Tax filing not found")
     access_log.record(db, request, account.id, "case_details_viewed", "tax_filing", filing.id)  # bank, FBAR and e-file details
+    show_pins = request.query_params.get("show_pins") == "1"
+    if show_pins:
+        access_log.record(db, request, account.id, "efile_pins_viewed", "tax_filing", filing.id)
 
     client = db.query(Client).filter(Client.id == filing.client_id).first()
     # latest version of each document first, then older versions
@@ -388,6 +391,7 @@ def admin_case_detail(
             # (client feedback, Nov 2026)
             "case": _case_view(db, filing),
             **_intake_context(db, filing),
+            "efile_pins": efile_pins(intake.section(db, filing, intake.EFILE), show_pins),  # masked unless asked (E3-05)
             "billing": client_payments.client_billing(db, filing.client_id, filing),
             "comments": _case_comments(db, filing),
             "client_nav": _client_nav(db, filing, "case"),

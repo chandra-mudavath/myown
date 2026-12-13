@@ -55,7 +55,9 @@ def account_names(db: Session, account_ids: set[str]) -> dict[str, dict]:
     names: dict[str, dict] = {}
     for model, role in ((Client, "client"), (Staff, "staff"), (Admin, "admin"), (HR, "hr")):
         for person in db.query(model).filter(model.account_id.in_(ids)).all():
-            names[person.account_id] = {"name": _full_name(person), "role": role}
+            # picture: the profile photo, shown in Messages too (S7-04)
+            names[person.account_id] = {"name": _full_name(person), "role": role,
+                                        "picture": getattr(person, "profile_picture", None) or None}
     return names
 
 

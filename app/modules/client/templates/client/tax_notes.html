@@ -251,10 +251,11 @@
     <div class="cx-alert" role="status">{{ ci("info") }}<p>{% if notes_row.submitted_at %}Submitted to your tax team. {% endif %}Last saved {{ notes_row.updated_at.strftime('%b %d, %Y at %H:%M') }}. You can change your answers and save again.</p></div>
     {% endif %}
 
-    <div data-cx-tabs data-cx-hash>
+    {% if notes_error %}<div class="cx-alert cx-alert--error" role="alert">{{ ci("alert") }}<p>{{ notes_error }}</p></div>{% endif %}
+    <div data-cx-tabs data-cx-hash {% if not notes_error %}data-cx-discard-unsaved{% endif %}>
         <div class="cx-tabs__list" role="tablist" aria-label="Tax notes sheets">
-            <button class="cx-tab" role="tab" aria-selected="true" aria-controls="income"><span class="cx-tab__num">1</span> Income sheet</button>
-            <button class="cx-tab" role="tab" aria-controls="expenses"><span class="cx-tab__num">2</span> Expenses sheet</button>
+            <button class="cx-tab" role="tab" aria-selected="{{ 'false' if notes_tab == 'expenses' else 'true' }}" aria-controls="income"><span class="cx-tab__num">1</span> Income sheet</button>
+            <button class="cx-tab" role="tab" aria-selected="{{ 'true' if notes_tab == 'expenses' else 'false' }}" aria-controls="expenses"><span class="cx-tab__num">2</span> Expenses sheet</button>
             {# <button class="cx-tab" role="tab" aria-controls="misc"><span class="cx-tab__num">3</span> Misc sheet</button> #}
         </div>
 

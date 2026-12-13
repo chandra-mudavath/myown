@@ -2,6 +2,8 @@
 and the admin's read-only HR records."""
 from __future__ import annotations
 
+import re
+
 from datetime import date
 from decimal import Decimal
 
@@ -185,7 +187,7 @@ def test_amount_in_words():
 
 # ── Offers and letters ──────────────────────────────────────────────────────
 
-OFFER = {"kind": "OFFER", "candidate_name": "Meena Shah", "candidate_email": "meena.shah@gmail.com", "candidate_address": "Hyderabad",
+OFFER = {"kind": "OFFER", "salutation": "Ms.", "candidate_name": "Meena Shah", "candidate_email": "meena.shah@gmail.com", "candidate_address": "Hyderabad",
          "designation": "Tax Preparer", "department": "Tax", "reporting_manager": "Hema R", "work_location": "Hyderabad office",
          "employment_type": "Full time", "joining_date": "2026-12-01", "reporting_time": "10:00 AM", "monthly_salary": "45000",
          "probation_months": "6", "notice_days": "30", "accept_by": "2026-11-25"}
@@ -196,13 +198,13 @@ def test_offer_to_new_staff_member(office):
     r = hr.post("/hr/documents", data=OFFER, follow_redirects=False)
     doc_id = r.headers["location"].split("/hr/documents/")[1].split("?")[0]
     page = hr.get(f"/hr/documents/{doc_id}").text
-    assert "DRAFT" in page and "Meena Shah" in page and "45,000.00" in page
+    assert "DRAFT" in page and "Meena Shah" in page and "₹45,000/-" in page
     hr.post(f"/hr/documents/{doc_id}/finalise")
     hr.post(f"/hr/documents/{doc_id}/offer", data={"status": "sent"})
     sent = [(to, s) for to, s in _emails(env) if to == "meena.shah@gmail.com"]
     assert sent == [("meena.shah@gmail.com", "Offer of employment: Tax Preparer at CovrentTax")]
     letter = [ctx for to, _, tpl, ctx in env["sent"] if to == "meena.shah@gmail.com"][0]["letter_html"]
-    assert "Offer of employment: Tax Preparer" in letter and "DRAFT" not in letter
+    assert "Offer of Employment for the Position of <strong>Tax Preparer</strong>" in letter and "DRAFT" not in letter
     hr.post(f"/hr/documents/{doc_id}/offer", data={"status": "accepted"})
     assert "Meena" in hr.get(f"/hr/employees/new?offer={doc_id}").text
     r = hr.post("/hr/employees", data={"first_name": "Meena", "last_name": "Shah", "email": "meena@covrenttax.com",
@@ -318,18 +320,37 @@ def test_payroll_details_validated_encrypted_and_masked(office):
     assert "ABCDE****F" in page and "****6789" in page and "50100123456789" not in page
 
 
-def test_offer_has_company_pages_and_package_last(office):
+def test_offer_letter_is_one_page_like_the_company_sample(office):
     env, hr = office["env"], office["hr"]
-    hr.post("/hr/settings/holidays", data={"day": "2026-12-25", "name": "Christmas"})
     r = hr.post("/hr/documents", data=OFFER, follow_redirects=False)
     doc_id = r.headers["location"].split("/hr/documents/")[1].split("?")[0]
     page = hr.get(f"/hr/documents/{doc_id}").text
-    order = ["About us", "How we work", "What we expect from everyone", "Your first day", "Leave and holidays", "Salary package", "Acceptance"]
-    positions = [page.rindex(t) for t in order]  # the last match: page 1 lists the same titles
+    order = ["Website:</span>", "LETTER OF OFFER", "Date:", "Ms. Meena Shah", "Employment details", "Probation Period",
+             "Notice Period", "Compensation:", "Terms &amp; conditions", "Documents required at the time of joining",
+             "For COVRENT TAX", "on or before", "Candidate Acceptance", "Plan&nbsp;&nbsp;•"]
+    positions = [page.index(t) for t in order]
     assert positions == sorted(positions)
-    assert "Page 5 of 5" in page and "Casual leave" in page and "Christmas" in page
-    assert "Cost to company" in page and "Employer PF" in page and "Estimated take-home" in page
-    assert "22,500.00" in page and "1,800.00" in page  # basic 50% of 45,000; employer PF capped at 1,800
+    assert "Reference No." not in page and "Building Careers" not in page and "PRIVATE" not in page  # removed on request
+    assert re.fullmatch(r"CT/HR/\d{4}/0001", env["Session"]().get(HrDocument, doc_id).document_number)  # yearly numbers
+    assert "₹45,000/-" in page and "Rupees Forty Five Thousand Only" in page and "01/12/2026" in page
+    assert "Signed duplicate copy of this offer letter." in page and "hr@covrenttax.com" in page
+    assert "6 months" in page and "30 days (after probation)" in page and "25/11/2026" in page  # probation, notice, accept by
+    assert "Page 5 of 5" not in page and "Cost to company" not in page  # the old five-page letter is gone
+    # Terms and the documents list come from HR Settings
+    form = {**hr_settings.DEFAULTS, "offer_terms": "Be on time.\nBe kind.", "offer_documents": "PAN Card."}
+    form.pop("emails_on")
+    hr.post("/hr/settings", data=form)
+    page = hr.get(f"/hr/documents/{doc_id}").text
+    assert "Be kind." in page and "PAN Card." in page and "Updated Resume." not in page
+    # Title is required
+    r = hr.post("/hr/documents", data={**OFFER, "salutation": ""}, follow_redirects=False)
+    assert "Title is required." in (hr.get(r.headers["location"]).text if r.status_code in (302, 303) else r.text)
+    # Accept by: not after the date of joining (the same day is fine)
+    r = hr.post("/hr/documents", data={**OFFER, "accept_by": "2026-12-02"}, follow_redirects=False)
+    assert "Accept by must be on or before the date of joining." in (
+        hr.get(r.headers["location"]).text if r.status_code in (302, 303) else r.text)
+    r = hr.post("/hr/documents", data={**OFFER, "accept_by": "2026-12-01"}, follow_redirects=False)
+    assert "/hr/documents/" in r.headers["location"] and "must be on or before" not in hr.get(r.headers["location"]).text
 
 
 def test_payslip_shows_pf_employee_and_month_details(office):

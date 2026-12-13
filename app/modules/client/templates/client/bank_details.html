@@ -58,7 +58,14 @@
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="account_number">Account number<span class="cx-req">*</span></label>
-                            <input class="cx-input cx-mono" id="account_number" name="account_number" required inputmode="numeric" pattern="\d{4,17}" maxlength="17" placeholder="4–17 digits" value="{{ bk.get('account_number', '') }}" />
+                            {#- the saved number is never sent back: blank keeps it (C6-01) -#}
+                            <input class="cx-input cx-mono" id="account_number" name="account_number" {% if not bk.get('account_masked') %}required{% endif %} inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
+                                   placeholder="{{ 'Saved ' ~ bk.account_masked ~ ' (leave blank to keep)' if bk.get('account_masked') else '4–17 digits' }}" />
+                        </div>
+                        <div class="cx-field">
+                            <label class="cx-label" for="confirm_account_number">Confirm account number{% if not bk.get('account_masked') %}<span class="cx-req">*</span>{% endif %}</label>
+                            <input class="cx-input cx-mono" id="confirm_account_number" name="confirm_account_number" {% if not bk.get('account_masked') %}required{% endif %} inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
+                                   placeholder="Type the account number again" />
                         </div>
                         <div class="cx-field cx-span-2">
                             <label class="cx-label" for="holder_name">Account holder name<span class="cx-req">*</span></label>

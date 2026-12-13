@@ -125,6 +125,16 @@ def add_lead(db: Session, *, referrer: Client | None, name: str, phone: str, ema
     return None
 
 
+def _phone_key(phone: str | None) -> str:
+    """Last 10 digits of a phone number, so "+1 (312) 555-0101" and "3125550101" match. Empty when too short to trust."""
+    digits = re.sub(r"\D", "", phone or "")
+    return digits[-10:] if len(digits) >= 7 else ""
+
+
+def _same_person(lead: ReferralLead, email: str, phone_key: str) -> bool:
+    return bool((email and (lead.email or "").lower() == email) or (phone_key and _phone_key(lead.phone) == phone_key))
+
+
 def record_signup(db: Session, new_client: Client, email: str, code: str | None) -> None:
     """A new client registered with someone's referral link: link them, and mark (or create) the lead."""
     referrer = referrer_for_code(db, code)
@@ -132,10 +142,11 @@ def record_signup(db: Session, new_client: Client, email: str, code: str | None)
         return
     new_client.referred_by_client_id = referrer.id
     email = (email or "").strip().lower()
-    lead = (db.query(ReferralLead)
-            .filter(ReferralLead.referrer_client_id == referrer.id, func.lower(ReferralLead.email) == email,
-                    ReferralLead.signed_up_client_id.is_(None))
-            .first()) if email else None
+    # Their lead may have only a phone number: the Refer form needs name + phone, email is optional (tester report A5-02, Dec 2026)
+    phone_key = _phone_key(new_client.phone)
+    lead = next((l for l in db.query(ReferralLead)
+                 .filter(ReferralLead.referrer_client_id == referrer.id, ReferralLead.signed_up_client_id.is_(None)).all()
+                 if _same_person(l, email, phone_key)), None)
     if not lead:
         lead = ReferralLead(referrer_client_id=referrer.id, name=_name(new_client), phone=new_client.phone or None,
                             email=email or None, source="link", created_by_account_id=new_client.account_id)
@@ -152,17 +163,18 @@ def match_signup_by_email(db: Session, new_client: Client, email: str) -> None:
     """A new client whose email is already on Referrals (website inquiry, a client's form, staff / admin entry):
     mark those leads Signed up and link them, so the team stops calling. Credit still comes only from a referral link."""
     email = (email or "").strip().lower()
-    if not email:
+    # Also by phone number: most leads from the Refer form have a phone and no email (tester report A5-02, Dec 2026)
+    phone_key = _phone_key(new_client.phone)
+    if not email and not phone_key:
         return
-    leads = (db.query(ReferralLead)
-             .filter(func.lower(ReferralLead.email) == email, ReferralLead.signed_up_client_id.is_(None),
-                     ReferralLead.status.notin_(("signed_up", "filed")))
-             .all())
+    leads = [l for l in db.query(ReferralLead)
+             .filter(ReferralLead.signed_up_client_id.is_(None), ReferralLead.status.notin_(("signed_up", "filed")))
+             .all() if _same_person(l, email, phone_key)]
     for lead in leads:
         lead.status = "signed_up"
         lead.signed_up_client_id = new_client.id
         lead.next_follow_up = None
-        db.add(ReferralFollowUp(lead_id=lead.id, kind="status", note="Signed up on the website with this email.",
+        db.add(ReferralFollowUp(lead_id=lead.id, kind="status", note="Signed up on the website with this email or phone number.",
                                 author_account_id=new_client.account_id, author_name=_name(new_client) or "Client"))
     if leads:
         db.commit()

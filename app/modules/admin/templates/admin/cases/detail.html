@@ -98,7 +98,9 @@
             <h3 class="admin-card-title">Visa &amp; residency</h3>
             {% if residency %}
             {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
-                      ("Current visa", residency.visa_type_other or residency.visa_type), ("First entry into the US", residency.first_entry),
+                      ("Current visa", residency.visa_type_other or residency.visa_type),
+                      ("Current visa dates", (residency.visa_from ~ ' to ' ~ residency.visa_to) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
+                      ("First entry into the US", residency.first_entry),
                       ("183+ days in the US", residency.days_183 | capitalize)]) }}
             {% if residency.earlier_visas %}
             <ul class="admin-answers">
@@ -286,6 +288,16 @@
             <button type="submit" class="admin-filter-btn">Assign</button>
         </form>
         <p class="admin-form-hint admin-team-hint">One person per role: assigning someone to a role that's taken replaces the current holder. Assigned staff are added to the case's client conversation.</p>
+        {#- Earlier team members, kept as history when someone is replaced or removed (A3-03) -#}
+        {% if case.past_team %}
+        <h4 class="admin-subhead">Earlier on the team</h4>
+        <ol class="admin-history admin-history--row">
+            {% for p in case.past_team %}
+            <li><span>{{ p.name }} · <strong>{{ p.role }}</strong></span>
+                <small>{{ p.since.strftime('%b %d, %Y') if p.since else '' }} – {{ p.until.strftime('%b %d, %Y') if p.until else '' }}</small></li>
+            {% endfor %}
+        </ol>
+        {% endif %}
     </section>
 
     {#- WF-09: the Estimated Tax Summary the preparer published, exactly as the client sees it (read-only) -#}
@@ -418,8 +430,9 @@
         {{ section_head("E-File Authorization", "efile-title", "E-file authorization", 'complete' if efile_row else 'not_started') }}
         <div class="admin-card">
             {% if efile_row %}
-            {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M') if efile_row.submitted_at else ''), ("Taxpayer PIN", efile_row.data.taxpayer_pin),
-                      ("Spouse PIN", efile_row.data.spouse_pin)]) }}
+            {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M') if efile_row.submitted_at else ''), ("Taxpayer PIN", efile_pins.taxpayer),
+                      ("Spouse PIN", efile_pins.spouse)]) }}
+            <p class="admin-muted">{% if efile_pins.shown %}<a href="{{ request.url.path }}#efile">Hide PINs</a>{% else %}<a href="{{ request.url.path }}?show_pins=1#efile">Show PINs</a> (each view is recorded){% endif %}</p>
             {% else %}
             <p class="admin-muted">The client hasn't signed Form 8879 for {{ filing.tax_year }} yet.</p>
             {% endif %}

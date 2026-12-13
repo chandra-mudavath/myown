@@ -72,10 +72,15 @@ def test_marital_status_saves_spouse_and_masks_the_ssn(env):
 
 def test_dependent_ssn_or_itin_number_is_required(env):
     client = as_(env, "client")
-    r = client.post("/client/profile/dependents", data={"dep_first": "Anya", "dep_last": "T", "dep_id": "itin"}, follow_redirects=False)
+    # Relationship, date of birth and months lived with you are required too (tester report, Dec 2026)
+    base = {"dep_rel": "Son", "dep_dob": "2015-06-01", "dep_months": "12"}
+    r = client.post("/client/profile/dependents", data={"dep_first": "Anya", "dep_last": "T", "dep_id": "itin", "dep_id_number": "912345678"},
+                    follow_redirects=False)
+    assert "relationship" in r.headers["location"]
+    r = client.post("/client/profile/dependents", data={**base, "dep_first": "Anya", "dep_last": "T", "dep_id": "itin"}, follow_redirects=False)
     assert "9-digit+ITIN" in r.headers["location"]
-    client.post("/client/profile/dependents", data={"dep_first": "Anya", "dep_last": "T", "dep_id": "itin", "dep_id_number": "912345678"})
-    client.post("/client/profile/dependents", data={"dep_first": "Ravi", "dep_last": "T", "dep_id": "applying"})
+    client.post("/client/profile/dependents", data={**base, "dep_first": "Anya", "dep_last": "T", "dep_id": "itin", "dep_id_number": "912345678"})
+    client.post("/client/profile/dependents", data={**base, "dep_first": "Ravi", "dep_last": "T", "dep_id": "applying"})
     deps, filing_id = _section(env, intake.DEPENDENTS)
     assert [(d["id_type"], d["id_number"]) for d in deps.data["items"]] == [("itin", "912345678"), ("applying", "")]
     page = client.get("/client/profile").text
@@ -135,3 +140,19 @@ def test_email_change_needs_admin_approval(env):
     assert "error=" in admin.post(f"/admin/email-requests/{req2.id}/reject", data={"reason": ""}, follow_redirects=False).headers["location"]
     admin.post(f"/admin/email-requests/{req2.id}/reject", data={"reason": "Please call us to confirm."})
     assert "Please call us to confirm." in new.get("/client/update-contact").text
+
+
+def test_one_visa_needs_from_and_to_dates(env):
+    """One visa in the year: the current visa's From / To dates are required and shown to staff (Dec 2026)."""
+    client = as_(env, "client")
+    base = {"visa_count": "1", "nationality": "Indian", "visa_type": "H1B", "days_183": "yes"}
+    post = lambda data: client.post("/client/profile/residency", data=data, follow_redirects=False).headers["location"]
+    assert "From+and+To+dates" in post(base)
+    assert "end+date+is+before" in post({**base, "visa_from": "2025-06-01", "visa_to": "2025-01-01"})
+    assert post({**base, "visa_from": "2025-01-01", "visa_to": "2027-12-31"}).endswith("#marital")
+    residency, filing_id = _section(env, intake.RESIDENCY)
+    assert residency.data["visa_from"] == "2025-01-01" and residency.data["visa_to"] == "2027-12-31"
+    page = client.get("/client/profile").text
+    assert 'data-cx-show-when="visa_count=1"' in page and 'value="2025-01-01"' in page
+    assert 'aria-controls="contact"' not in page and "Address &amp; contact" in page and 'data-form="contact"' in page
+    assert "2025-01-01 to 2027-12-31" in as_(env, "staff").get(f"/staff/cases/{filing_id}").text

@@ -118,6 +118,13 @@ def _intake_context(db: Session, filing: TaxFiling | None) -> dict:
     }
 
 
+def efile_pins(efile_row, reveal: bool) -> dict:
+    """Form 8879 PINs: masked unless the reader asked to see them (each reveal is logged by the caller) (E3-05)."""
+    data = (efile_row.data or {}) if efile_row else {}
+    show = lambda pin: (pin if reveal else "•••••") if pin else ""  # noqa: E731
+    return {"taxpayer": show(data.get("taxpayer_pin")), "spouse": show(data.get("spouse_pin")), "shown": reveal}
+
+
 def _client_nav(db: Session, filing: TaxFiling, section: str) -> dict:
     """Sidebar context when staff open a client from their readable number (client feedback, Oct 2026):
     tax year switcher, the client number, then links to each part of that client's information."""
@@ -615,6 +622,16 @@ def _file_size(size: int) -> str:
     return f"{size:.1f} GB"
 
 
+def _stage_history(db: Session, case_id: str, labels: dict, limit: int = 30) -> list[dict]:
+    """Stage moves on a case, newest first: from, to, who, when and the comment."""
+    rows = (db.query(CaseStageHistory).filter(CaseStageHistory.case_id == case_id)
+            .order_by(CaseStageHistory.created_at.desc()).limit(limit).all())
+    movers = account_names(db, {h.changed_by_account_id for h in rows})
+    return [{"from": labels.get(h.from_stage_code, h.from_stage_code) if h.from_stage_code else None,
+             "to": labels.get(h.to_stage_code, h.to_stage_code), "at": h.created_at, "comment": h.comment,
+             "by": movers.get(h.changed_by_account_id, {}).get("name") or "System"} for h in rows]
+
+
 def _case_view(db: Session, f: TaxFiling) -> dict:
     """Everything the case page shows about a filing. The admin case page uses it too (client feedback, Nov 2026)."""
     labels = stage_labels(db)
@@ -681,6 +698,8 @@ def _case_view(db: Session, f: TaxFiling) -> dict:
         "case_id": f.get_case_id(db),
         "needs_assignment": f.status == case_actions.REGISTERED_STAGE and not assignments.team(db, f.id),
         "team": assignments.team(db, f.id),
+        "past_team": assignments.past_team(db, f.id),  # A3-03
+        "history": _stage_history(db, f.id, labels),   # S3-02, S3-03, AY-04
         "client_id": f.client_id,
         "client_name": f"{f.first_name} {f.last_name}",
         "client_number": client.client_number if client else None,
@@ -750,6 +769,11 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
         return moved
     if filing:  # the case page shows bank, FBAR and e-file details
         access_log.record(db, request, account.id, "case_details_viewed", "tax_filing", filing.id)
+    # E-file PINs stay masked; the case team (and Managers) can show them, and each time is logged (E3-05)
+    can_show_pins = filing is not None and assignments.can_act(db, staff, filing.id)
+    show_pins = can_show_pins and request.query_params.get("show_pins") == "1"
+    if show_pins:
+        access_log.record(db, request, account.id, "efile_pins_viewed", "tax_filing", filing.id)
 
     case = _case_view(db, filing) if filing else None
 
@@ -771,6 +795,8 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
             "summary_error": request.query_params.get("summary_error", ""),
             # Saved by the client on Tax Notes / Bank Details (client feedback, Oct 2026)
             **_intake_context(db, filing),
+            "efile_pins": efile_pins(intake.section(db, filing, intake.EFILE), show_pins) if filing else None,
+            "can_show_pins": can_show_pins,
             "app_name": settings.APP_NAME,
             **_nav_context(db, staff),
         },

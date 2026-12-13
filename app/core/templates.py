@@ -1,7 +1,7 @@
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
-from app.core.assets import asset
+from app.core.assets import asset, picture
 
 
 # Each module keeps its own templates/ folder; names stay namespaced ("admin/index.html").
@@ -46,6 +46,7 @@ def plain_number(value) -> str:
 templates.env.filters["two_tone"] = two_tone
 templates.env.filters["num"] = plain_number
 templates.env.globals["asset"] = asset
+templates.env.globals["picture"] = picture
 
 
 def signed_money(value) -> str:

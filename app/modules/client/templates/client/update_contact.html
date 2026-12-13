@@ -57,6 +57,22 @@
             </div>
         </form>
     </section>
+
+    {#- Password: clients can change it any time (C11-04) -#}
+    <section class="cx-card" aria-labelledby="password-title">
+        <div class="cx-card__head">
+            <div>
+                <h2 class="cx-card__title" id="password-title">{{ ci("lock") }} Sign-in <span class="cx-accent">password</span></h2>
+                <p class="cx-card__sub">Change the password you sign in with. Your other devices are signed out.</p>
+            </div>
+        </div>
+        {% if request.query_params.get("password") == "changed" %}
+        <div class="cx-card__body"><div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>Your password was changed.</p></div></div>
+        {% endif %}
+        <div class="cx-card__foot">
+            <a class="cx-btn cx-btn--primary" href="/auth/change-password">Change password</a>
+        </div>
+    </section>
 </div>
 {% endblock %}
 

@@ -327,7 +327,9 @@
                 {{ section_head("12", "Residency & dependents", 'complete' if residency else 'not_started') }}
                 {% if residency %}
                 {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
-                          ("Current visa", residency.visa_type_other or residency.visa_type), ("First entry into the US", residency.first_entry),
+                          ("Current visa", residency.visa_type_other or residency.visa_type),
+                      ("Current visa dates", (residency.visa_from ~ ' to ' ~ residency.visa_to) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
+                      ("First entry into the US", residency.first_entry),
                           ("183+ days in the US", residency.days_183 | capitalize)]) }}
                 {% if residency.earlier_visas %}
                 <ul class="case-answers">
@@ -385,8 +387,11 @@
             <section class="case-section" id="sec-efile" data-tab="efile">
                 {{ section_head("14", "E-file authorization", 'complete' if efile_row else 'not_started') }}
                 {% if efile_row %}
-                {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M')), ("Taxpayer PIN", efile_row.data.taxpayer_pin),
-                          ("Spouse PIN", efile_row.data.spouse_pin)]) }}
+                {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M')), ("Taxpayer PIN", efile_pins.taxpayer),
+                          ("Spouse PIN", efile_pins.spouse)]) }}
+                {% if can_show_pins %}
+                <p class="case-none">{% if efile_pins.shown %}<a href="{{ request.url.path }}#sec-efile">Hide PINs</a>{% else %}<a href="{{ request.url.path }}?show_pins=1#sec-efile">Show PINs</a> (needed to transmit the return; each view is recorded){% endif %}</p>
+                {% endif %}
                 {% else %}
                 <p class="case-none">The client hasn't signed Form 8879 for {{ case.tax_year }} yet.</p>
                 {% endif %}
@@ -421,6 +426,29 @@
                     <li><span>{{ label }}</span><strong>{{ count }}</strong></li>
                     {% endfor %}
                 </ul>
+            </section>
+
+            {#- Stage history and past team members (S3-02, S3-03, A3-03) -#}
+            <section class="case-card">
+                <h2>Stage history</h2>
+                <ol class="case-history">
+                    {% for h in case.history %}
+                    <li><span>{% if h.from %}{{ h.from }} → {% endif %}<strong>{{ h.to }}</strong></span>
+                        <small>{{ h.by }} · {{ h.at.strftime('%b %d, %Y · %H:%M') if h.at else '' }}</small>
+                        {% if h.comment %}<small class="case-history__note">“{{ h.comment }}”</small>{% endif %}</li>
+                    {% else %}
+                    <li class="case-none">Not moved yet: still in its first stage.</li>
+                    {% endfor %}
+                </ol>
+                {% if case.past_team %}
+                <h3 class="case-history__sub">Earlier on the team</h3>
+                <ol class="case-history">
+                    {% for p in case.past_team %}
+                    <li><span>{{ p.name }} · {{ p.role }}</span>
+                        <small>{{ p.since.strftime('%b %d, %Y') if p.since else '' }} – {{ p.until.strftime('%b %d, %Y') if p.until else '' }}</small></li>
+                    {% endfor %}
+                </ol>
+                {% endif %}
             </section>
 
             <section class="case-card">

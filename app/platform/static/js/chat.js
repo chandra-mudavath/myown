@@ -111,10 +111,17 @@
         });
     }
 
+    // a member's photo, or their initials (S7-04)
+    function personAvatar(m) {
+        return m.picture ? h("img", { class: "chat-avatar chat-avatar--xs chat-avatar--photo", src: m.picture, alt: "" })
+            : h("span", { class: "chat-avatar chat-avatar--xs", text: m.initials });
+    }
+
     function avatarFor(item) {
         if (item.kind === "GROUP") return h("span", { class: "chat-avatar chat-avatar--group" }, groupIcon());
         if (item.kind === "CASE") return h("span", { class: "chat-avatar chat-avatar--case", text: item.case ? String(item.case.tax_year).slice(-2) : "TX" });
         if (item.kind === "QUERY") return h("span", { class: "chat-avatar chat-avatar--query", text: "?" });
+        if (item.picture) return h("img", { class: "chat-avatar chat-avatar--photo", src: item.picture, alt: "" });
         return h("span", { class: "chat-avatar", text: item.initials || "?" });
     }
 
@@ -283,7 +290,7 @@
         members.replaceChildren();
         if (d.kind === "GROUP" && d.members.length) {
             const stack = h("button", { type: "button", class: "chat-stack", title: "Members", onclick: () => openMembers() },
-                d.members.slice(0, 4).map((m) => h("span", { class: "chat-avatar chat-avatar--xs", text: m.initials })),
+                d.members.slice(0, 4).map((m) => personAvatar(m)),
                 h("span", { class: "chat-stack__count", text: `${d.members.length} members` }));
             members.append(stack);
         }
@@ -361,8 +368,11 @@
             m.edited && !m.deleted ? h("span", { text: " · edited" }) : null,
             m.can_edit ? h("button", { type: "button", class: "chat-link", onclick: () => editMessage(m) }, "Edit") : null,
             m.mine && !m.deleted ? h("button", { type: "button", class: "chat-link", onclick: () => deleteMessage(m) }, "Delete") : null);
-        return h("div", { class: cls.join(" "), dataset: { msgId: m.id } },
-            label ? h("span", { class: "chat-msg__by", text: label }) : null, bubble, meta);
+        // sender photo next to the name (S7-04)
+        const by = label ? h("span", { class: "chat-msg__by" },
+            m.sender_picture && m.visibility !== "internal" ? h("img", { class: "chat-avatar chat-avatar--xs chat-avatar--photo", src: m.sender_picture, alt: "" }) : null,
+            label) : null;
+        return h("div", { class: cls.join(" "), dataset: { msgId: m.id } }, by, bubble, meta);
     }
 
     function renderMessages(list, initial) {
@@ -605,7 +615,7 @@
         list.replaceChildren();
         if (!assign) {
             det.members.forEach((m) => list.append(h("li", {},
-                h("span", { class: "chat-avatar chat-avatar--xs", text: m.initials }),
+                personAvatar(m),
                 h("span", { class: "chat-memberlist__name" }, h("strong", { text: m.name }), h("small", { text: (m.owner ? "Owner · " : "") + (m.role || "") })),
                 det.perms.manage && !m.owner ? h("button", { type: "button", class: "chat-link", onclick: () => removeMember(m) }, "Remove") : null)));
             if (det.perms.leave) list.append(h("li", { class: "chat-memberlist__leave" }, h("button", { type: "button", class: "chat-btn chat-btn--sm chat-btn--danger", onclick: leaveGroup }, "Leave group")));

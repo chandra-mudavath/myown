@@ -139,7 +139,7 @@ def test_submit_reject_resubmit_verify(env):
     r = client.post("/client/payments/manual", data={"invoice_id": env["invoice_id"], "payment_method": "bank_transfer",
                                                      "transaction_reference": "FED123456", "sent_amount": "150",
                                                      "sent_currency": "USD", "pay_amount": "150"},
-                    files={"proof": ("slip.png", b"\x89PNG data", "image/png")}, follow_redirects=False)
+                    files={"proof": ("slip.png", b"\x89PNG\r\n\x1a\n data", "image/png")}, follow_redirects=False)
     assert r.status_code == 303 and "saved=" in r.headers["location"]
     db = env["Session"]()
     pay = db.query(Payment).one()
@@ -149,7 +149,7 @@ def test_submit_reject_resubmit_verify(env):
     # No "one pending at a time" rule any more (client feedback, Nov 2026), but a reference can't be used twice
     assert "error=" in submit(client, env["invoice_id"], ref="FED123456").headers["location"]
     assert admin.post(f"/admin/payments/invoices/{env['invoice_id']}/void", follow_redirects=False).headers["location"].count("error=")
-    assert admin.get(f"/admin/payments/payments/{pay.id}/proof").content == b"\x89PNG data"
+    assert admin.get(f"/admin/payments/payments/{pay.id}/proof").content == b"\x89PNG\r\n\x1a\n data"
     assert "Awaiting verification" in admin.get("/admin/payments").text
 
     admin.post(f"/admin/payments/payments/{pay.id}/reject", data={"reason": "No payment found"}, follow_redirects=False)

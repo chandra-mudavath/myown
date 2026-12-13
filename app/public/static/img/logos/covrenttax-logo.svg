@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 180" role="img" aria-labelledby="title desc">
+  <title id="title">CovrentTax</title>
+  <desc id="desc">CovrentTax - Plan, File, Grow</desc>
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#087bd0"/>
+      <stop offset=".35" stop-color="#0754a7"/>
+      <stop offset="1" stop-color="#061d4d"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3a6"/>
+      <stop offset=".42" stop-color="#d89a27"/>
+      <stop offset=".72" stop-color="#a86610"/>
+      <stop offset="1" stop-color="#f6d36d"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#071a3b" flood-opacity=".22"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(8 8)" filter="url(#softShadow)">
+    <path d="M151 28A67 67 0 1 0 151 126" fill="none" stroke="#061d4d" stroke-width="21" stroke-linecap="butt"/>
+    <path d="M151 28A67 67 0 1 0 151 126" fill="none" stroke="url(#blue)" stroke-width="17" stroke-linecap="butt"/>
+    <path d="M59 57H165L151 73H114V132H94V73H59Z" fill="url(#blue)" stroke="#061d4d" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M47 106H57V137H47ZM63 97H73V137H63ZM79 88H89V137H79Z"
+          fill="url(#blue)" stroke="#061d4d" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M61 60H157" fill="none" stroke="#4b9bd5" stroke-width="2" opacity=".65"/>
+    <path d="M20 111C39 137 72 146 106 139C143 132 171 105 190 64"
+          fill="none" stroke="#9e640f" stroke-width="15" stroke-linecap="round"/>
+    <path d="M20 108C39 134 72 143 106 136C143 129 171 102 190 61"
+          fill="none" stroke="url(#gold)" stroke-width="11" stroke-linecap="round"/>
+    <path d="M174 59L199 39L195 72L186 84L184 65L164 58Z"
+          fill="url(#gold)" stroke="#9e640f" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M175 58L196 42" fill="none" stroke="#fff4c2" stroke-width="1.6" opacity=".8"/>
+  </g>
+
+  <g transform="translate(218 38)">
+    <text x="0" y="71" fill="#082c67" font-family="Arial, Helvetica, sans-serif"
+          font-size="76" font-weight="800" letter-spacing="-5">Covrent</text>
+    <text x="298" y="71" fill="url(#gold)" stroke="#b47b20" stroke-width=".8"
+          font-family="Arial, Helvetica, sans-serif" font-size="76" font-weight="800"
+          letter-spacing="-5">Tax</text>
+    <rect x="0" y="91" width="72" height="4" rx="2" fill="#c18a20"/>
+    <circle cx="92" cy="93" r="4" fill="#dda62f"/>
+    <text x="108" y="99" fill="#082c67" font-family="Arial, Helvetica, sans-serif"
+          font-size="28" font-weight="800" letter-spacing="5">PLAN  FILE  GROW</text>
+    <rect x="436" y="91" width="72" height="4" rx="2" fill="#c18a20"/>
+  </g>
+</svg>

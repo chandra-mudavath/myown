@@ -28,8 +28,14 @@ from app.platform.services.storage_service import generate_uuid, save_document_f
 router = APIRouter(prefix="/client", tags=["client"])
 
 
-@router.get("/filings", response_class=HTMLResponse, name="my_filings_page")
-async def my_filings_page(
+@router.get("/filings", name="my_filings_page")
+async def my_filings_redirect(account: ClientAccount):
+    """My Filings was removed from the client portal (owner's decision, Dec 2026); old links open the Dashboard.
+    The previous page is kept below as my_filings_page_v1 (not routed) with its template client/filings.html."""
+    return RedirectResponse("/client/dashboard", status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def my_filings_page_v1(
     request: Request,
     account: ClientAccount,
     db: Session = Depends(get_db),
@@ -600,8 +606,17 @@ async def client_save_tax_notes(request: Request, account: ClientAccount, db: Se
     form = await request.form()
     sheet = form.get("sheet")
     client = _own_client(db, account)
-    filing = intake.ensure_filing(db, client, db.get(AuthAccount, account.id), resolve_tax_year(db, tax_year))
+    year = resolve_tax_year(db, tax_year)
     data = intake.form_to_dict(form, skip={"sheet", "confirm"})
+    problem = intake.tax_notes_problem(data, year)  # C5-02, C5-04
+    if problem:
+        # Nothing is saved; the sheet comes back with what the client typed and the message
+        def extra(_client, filing):
+            row = intake.section(db, filing, intake.TAX_NOTES)
+            return {"notes": {**((row.data if row else {}) or {}), **data}, "notes_row": row, "notes_saved": "",
+                    "notes_error": problem, "notes_tab": "expenses" if sheet == "expenses" else "income"}
+        return _render_client_section("client/tax_notes.html", request, account, db, tax_year, "tax_notes", extra=extra)
+    filing = intake.ensure_filing(db, client, db.get(AuthAccount, account.id), year)
     intake.save_section(db, filing, intake.TAX_NOTES, data, account.id, merge=True, submitted=sheet == "expenses")
     if sheet == "expenses":
         # Both sheets done: show the documents their answers ask for
@@ -620,6 +635,7 @@ def _billing_extra(request: Request, db: Session):
                 "bank_lines_in": [line for line in settings.PAYMENT_BANK_DETAILS_IN.splitlines() if line.strip()],
                 # what the client writes in the UPI note / bank remarks when there is no invoice yet
                 "advance_ref": filing.get_case_id(db) if filing else (client.client_number or ""),
+                "other_year_dues": payments.other_year_dues(db, client.id, filing) if client else [],
                 "pay_saved": request.query_params.get("saved", ""), "pay_error": request.query_params.get("error", "")}
     return billing
 
@@ -777,7 +793,10 @@ async def client_open_bank_account(account: ClientAccount, db: Session = Depends
 async def client_bank_details(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
     def extra(client, filing):
         row = intake.section(db, filing, intake.BANK)
-        return {"bank": (row.data if row else {}) or {}, "bank_row": row, "bank_saved": request.query_params.get("saved", ""),
+        bank = dict((row.data if row else {}) or {})
+        # the full account number never goes back to the browser; the form shows the last 4 digits (C6-01)
+        bank["account_masked"] = intake.masked(bank.pop("account_number", None))
+        return {"bank": bank, "bank_row": row, "bank_saved": request.query_params.get("saved", ""),
                 "bank_error": request.query_params.get("error", "")}
     return _render_client_section("client/bank_details.html", request, account, db, tax_year, "bank_details", extra=extra)
 
@@ -785,12 +804,20 @@ async def client_bank_details(request: Request, account: ClientAccount, db: Sess
 @router.post("/bank-details", name="client_save_bank_details")
 async def client_save_bank_details(account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None),
                                    refund_method: str = Form("direct"), bank_name: str = Form(""), account_type: str = Form(""),
-                                   routing_number: str = Form(""), account_number: str = Form(""), holder_name: str = Form("")):
-    """Save the refund bank details for the selected year. The first save creates the year's case."""
+                                   routing_number: str = Form(""), account_number: str = Form(""),
+                                   confirm_account_number: str = Form(""), holder_name: str = Form("")):
+    """Save the refund bank details for the selected year. The first save creates the year's case.
+    A blank account number keeps the saved one (the form only shows its last 4 digits)."""
     method = "check" if refund_method == "check" else "direct"
     data = {"refund_method": method}
+    client = _own_client(db, account)
     if method == "direct":
         routing, number = re.sub(r"\D", "", routing_number), re.sub(r"\D", "", account_number)
+        confirm = re.sub(r"\D", "", confirm_account_number)
+        saved_row = intake.section(db, intake.filing_for(db, client, resolve_tax_year(db, tax_year)), intake.BANK)
+        saved_number = ((saved_row.data or {}).get("account_number") if saved_row else None) or ""
+        if not number and not account_number.strip() and saved_number:
+            number = confirm = saved_number  # kept as saved
         err = None
         if not bank_name.strip() or account_type not in ("checking", "savings") or not holder_name.strip():
             err = "Fill in the bank name, account type and account holder name."
@@ -801,6 +828,8 @@ async def client_save_bank_details(account: ClientAccount, db: Session = Depends
             err = "That routing number isn't valid. Check it on a cheque or your bank's website."
         elif not 4 <= len(number) <= 17:
             err = "The account number must be 4 to 17 digits."
+        elif confirm != number:
+            err = "The account numbers don't match. Type the same account number in both boxes."
         else:
             try:  # account holder: the sign-up name rule, 100 characters at most (FIX-17)
                 clean_name(holder_name, "Account holder name", required=True)
@@ -812,7 +841,6 @@ async def client_save_bank_details(account: ClientAccount, db: Session = Depends
             return RedirectResponse(f"/client/bank-details?{urlencode({'error': err})}", status_code=status.HTTP_303_SEE_OTHER)
         data.update(bank_name=bank_name.strip()[:120], account_type=account_type, routing_number=routing, account_number=number,
                     holder_name=holder_name.strip()[:120])
-    client = _own_client(db, account)
     filing = intake.ensure_filing(db, client, db.get(AuthAccount, account.id), resolve_tax_year(db, tax_year))
     intake.save_section(db, filing, intake.BANK, data, account.id, submitted=True)
     return RedirectResponse(f"/client/bank-details?{urlencode({'saved': 'Bank details saved.'})}", status_code=status.HTTP_303_SEE_OTHER)
@@ -1034,6 +1062,25 @@ async def client_add_referral(account: ClientAccount, db: Session = Depends(get_
 
 @router.get("/summary-records", response_class=HTMLResponse, name="client_summary_records")
 async def client_summary_records(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
-    return _render_client_section("client/summary_records.html", request, account, db, tax_year, "summary_records")
+    def extra(client, _filing):
+        # Every year's case, newest first, with the status the client sees and the estimated refund (C9-07; was a
+        # placeholder table that stayed empty)
+        from app.platform.models.case_workflow import CaseStageHistory
+        stages = {s.code: s for s in db.query(CaseStage).all()}
+        records = []
+        for f in (db.query(TaxFiling).filter(TaxFiling.client_id == client.id)
+                  .order_by(TaxFiling.tax_year.desc(), TaxFiling.created_at.desc()).all()):
+            stage = stages.get(f.status)
+            client_status = stage.client_status if stage else "In Progress"
+            done_codes = [code for code, s in stages.items() if s.client_status in ("Completed", "Closed")]
+            filed = (db.query(CaseStageHistory.created_at).filter(CaseStageHistory.case_id == f.id,
+                                                                  CaseStageHistory.to_stage_code.in_(done_codes))
+                     .order_by(CaseStageHistory.created_at.desc()).first()) if client_status in ("Completed", "Closed") else None
+            summary = tax_summary.view(db, f)
+            records.append({"year": f.tax_year, "case_number": f.case_number, "type": (f.filing_type or "").replace("_", " ").title(),
+                            "filed_on": filed[0] if filed else None, "status": client_status,
+                            "refund": summary["total"]["after"] if summary else None})
+        return {"records": records}
+    return _render_client_section("client/summary_records.html", request, account, db, tax_year, "summary_records", extra=extra)
 
 

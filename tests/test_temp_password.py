@@ -61,7 +61,9 @@ def test_admin_created_client_must_set_own_password_first(env):
     acc = _account(env, "nina@fastmail.com")
     assert not acc.must_change_password and verify_password(NEW, acc.password_hash)
     assert c.get("/client/dashboard").status_code == 200
-    assert c.get("/auth/change-password", follow_redirects=False).status_code == 303  # done: the page sends them home
+    # Done: no longer forced. Clients can still open it from Update Contact to change their password (tester report C11-04)
+    page = c.get("/auth/change-password", follow_redirects=False)
+    assert page.status_code == 200 and "/client/update-contact" in page.text
 
 
 def test_admin_reset_sets_the_flag_and_forgot_password_clears_it(env):

@@ -97,7 +97,17 @@
             if (btn.closest(".cx-steps")) btn.classList.toggle("is-done", i < [...buttons].findIndex((b) => b.getAttribute("aria-controls") === panelId));
         });
         if (!found) return false;
-        tabs.querySelectorAll('[role="tabpanel"]').forEach((p) => { p.hidden = p.id !== panelId; });
+        tabs.querySelectorAll('[role="tabpanel"]').forEach((p) => {
+            // data-cx-discard-unsaved: leaving a sheet without saving puts its fields back to what was saved
+            // (bug #2: unsaved edits looked saved when the client came back to the sheet)
+            if (!p.hidden && p.id !== panelId && tabs.hasAttribute("data-cx-discard-unsaved")) {
+                p.querySelectorAll("form").forEach((f) => {
+                    f.reset();
+                    f.dispatchEvent(new Event("change", { bubbles: true }));  // re-show / hide the Yes details
+                });
+            }
+            p.hidden = p.id !== panelId;
+        });
         return true;
     }
 

@@ -167,8 +167,10 @@ def test_sign_up_names_take_letters_numbers_and_spaces(env):
     c = db.query(Client).join(AuthAccount, Client.account_id == AuthAccount.id).filter(AuthAccount.email == "mary@gmail.com").one()
     assert (c.first_name, c.last_name) == ("Mary Ann", "Lee 2")
     db.close()
-    assert "First name can only have letters, numbers and spaces." in _sign_up(first_name="Ma-ry", email="m1@gmail.com").text
-    assert "Last name can only have letters, numbers and spaces." in _sign_up(last_name="O'Neil", email="m2@gmail.com").text
+    # Hyphens are allowed now (client feedback); apostrophes and other symbols are not
+    assert _sign_up(first_name="Ma-ry", email="m1@gmail.com").status_code == 303
+    assert "First name can only have letters, numbers, spaces and hyphens" in _sign_up(first_name="Ma@ry", email="m5@gmail.com").text
+    assert "Last name can only have letters, numbers, spaces and hyphens" in _sign_up(last_name="O'Neil", email="m2@gmail.com").text
     assert "First name must have at least one letter." in _sign_up(first_name="123", email="m3@gmail.com").text
     assert "Enter your first name." in _sign_up(first_name="   ", email="m4@gmail.com").text
 
@@ -201,10 +203,10 @@ def test_same_rules_wherever_an_email_or_name_is_typed(env):
     except team_accounts.AccountError as e:
         assert "Did you mean ravi@gmail.com?" in str(e)
     try:
-        team_accounts.create(db, None, "Ra-vi", "K", "ravi@covrenttax.com", None, "INITIATOR")
+        team_accounts.create(db, None, "Ra'vi", "K", "ravi@covrenttax.com", None, "INITIATOR")
         raise AssertionError("name accepted")
     except team_accounts.AccountError as e:
-        assert "letters, numbers and spaces" in str(e)
+        assert "letters, numbers, spaces and hyphens" in str(e)
     assert "Email must start with a letter" in referrals.add_lead(db, referrer=None, name="Asha Rao", phone="+15551234567",
                                                                  email="123@gmail.com", relationship="", note="",
                                                                  source="staff", actor_account_id=None)
@@ -213,7 +215,7 @@ def test_same_rules_wherever_an_email_or_name_is_typed(env):
                         ("spouse_email", "asha@gmial.com")])
     assert "Did you mean asha@gmail.com?" in intake.spouse_from_form(married, None)[1]
     dep = FormData([("dep_first", "Kid!"), ("dep_last", "Rao"), ("dep_id", "applying")])
-    assert "letters, numbers and spaces" in intake.dependent_from_form(dep)[1]
+    assert "letters, numbers" in intake.dependent_from_form(dep)[1]
 
 
 def test_staff_accounts_are_made_by_admins_only(env, monkeypatch):

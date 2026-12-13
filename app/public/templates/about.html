@@ -26,12 +26,12 @@
                     </article>
                 </div>
                 <div class="about-image-panel">
-                    <img src="{{ asset('public', 'img/aboutus/whoweare.jpg') }}" alt="CovrentTax tax operations professional" />
+                    {{ picture('public', 'img/aboutus/whoweare.jpg', 'CovrentTax tax operations professional', sizes='(max-width: 1023px) 100vw, 50vw', lazy=False) }}
                 </div>
             </div>
             <div class="grid lg:grid-cols-2 gap-8 mb-12 items-stretch">
                 <div class="about-image-panel lg:order-1">
-                    <img src="{{ asset('public', 'img/aboutus/taxhelp.jpg') }}" alt="CovrentTax tax compliance professional" />
+                    {{ picture('public', 'img/aboutus/taxhelp.jpg', 'CovrentTax tax compliance professional', sizes='(max-width: 1023px) 100vw, 50vw') }}
                 </div>
                 <div class="flex flex-col gap-8 lg:order-2">
                     <article class="solution-card">
@@ -68,7 +68,7 @@
             <div class="grid gap-8">
                 <article class="solution-card management-card">
                     <div class="management-card-image">
-                        <img src="{{ asset('public', 'img/aboutus/CEO.jpg') }}" alt="Sumit, CovrentTax founder and CEO" />
+                        {{ picture('public', 'img/aboutus/CEO.jpg', 'Sumit, CovrentTax founder and CEO', sizes='(max-width: 1023px) 100vw, 50vw') }}
                     </div>
                     <div class="management-card-content">
                         <p class="eyebrow">Sumit</p>
@@ -80,7 +80,7 @@
                 </article>
                 <article class="solution-card management-card">
                     <div class="management-card-image">
-                        <img src="{{ asset('public', 'img/aboutus/CFO.jpg') }}" alt="Abhishek, CovrentTax CFO" />
+                        {{ picture('public', 'img/aboutus/CFO.jpg', 'Abhishek, CovrentTax CFO', sizes='(max-width: 1023px) 100vw, 50vw') }}
                     </div>
                     <div class="management-card-content">
                         <p class="eyebrow">Abhishek</p>

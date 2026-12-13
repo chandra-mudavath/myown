@@ -413,9 +413,11 @@ _HOME = {AccountType.CLIENT: "select_year_page", AccountType.STAFF: "staff_dashb
 
 @router.get("/change-password", response_class=HTMLResponse, name="change_password_page")
 def change_password_page(request: Request, account: CurrentAccount):
-    if not account.must_change_password:
+    # Clients can also open it from Update Contact to change their password (C11-04); staff, admins and HR
+    # change theirs on their own Profile page, so for them it is only the forced step after a temporary password.
+    if not account.must_change_password and account.account_type != AccountType.CLIENT:
         return RedirectResponse(url=request.url_for(_HOME[account.account_type]), status_code=status.HTTP_303_SEE_OTHER)
-    return templates.TemplateResponse(request, "auth/change-password.html", _ctx(request))
+    return templates.TemplateResponse(request, "auth/change-password.html", _ctx(request, forced=account.must_change_password))
 
 
 @router.post("/change-password", response_class=HTMLResponse)
@@ -428,10 +430,15 @@ def change_password(
     refresh_token: str | None = Cookie(None),
     db: Session = Depends(get_db),
 ):
+    was_forced = account.must_change_password  # change_password() clears it
     err = auth_service.change_password(db, account, current_password, new_password, confirm_password,
                                        keep_refresh_token=refresh_token, ip=request.client.host if request.client else None)
     if err:
-        return templates.TemplateResponse(request, "auth/change-password.html", _ctx(request, error=err))
+        return templates.TemplateResponse(request, "auth/change-password.html",
+                                          _ctx(request, error=err, forced=account.must_change_password))
+    # A client who chose to change it (from Update Contact) goes back there; the forced first-time change carries on as before
+    if account.account_type == AccountType.CLIENT and not was_forced:
+        return RedirectResponse(url="/client/update-contact?password=changed#password-title", status_code=status.HTTP_303_SEE_OTHER)
     return RedirectResponse(url=request.url_for(_HOME[account.account_type]), status_code=status.HTTP_303_SEE_OTHER)
 
 

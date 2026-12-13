@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -27,15 +28,27 @@ from app.platform.models.system import AuditLog
 
 TWO = Decimal("0.01")
 
-# Background watermark of every HR document: always "CovrentTax" (not the editable company name), large,
-# faint and diagonal. One tile is about one A4 page tall, so on screen it repeats once per page; in print
-# and in the PDF it is fixed to each page.
-_WATERMARK_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1000" viewBox="0 0 720 1000">'
-    '<text x="360" y="500" text-anchor="middle" dominant-baseline="middle" transform="rotate(-32 360 500)" '
-    'font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="112" letter-spacing="-2" '
-    'fill="#2563eb" fill-opacity="0.06">CovrentTax</text></svg>')
-WATERMARK = "data:image/svg+xml;base64," + base64.b64encode(_WATERMARK_SVG.encode()).decode()
+# Company letterhead (as in letter_heads/Letter Head2.pdf): the CovrentTax logo at the top, and the faint CT
+# monogram as the watermark in the middle of every page (on screen once per A4 page; in print and in the PDF
+# fixed to each page). Both are data: URIs, so documents stay self-contained for print, PDF and email.
+_IMG = Path(__file__).resolve().parents[1] / "static" / "img"
+
+
+def _data_uri(name: str) -> str:
+    return "data:image/png;base64," + base64.b64encode((_IMG / name).read_bytes()).decode()
+
+
+LOGO = _data_uri("letterhead-logo.png")
+WATERMARK = _data_uri("letterhead-watermark.png")
+# The stored copy of a final document holds these short markers instead of the images (about 130 KB), so the
+# database keeps only the text; render() puts the images back whenever the document is shown, printed or sent.
+_IMAGE_MARKERS = {"hr-image:logo": LOGO, "hr-image:watermark": WATERMARK}
+
+
+def _with_images(html: str) -> str:
+    for marker, uri in _IMAGE_MARKERS.items():
+        html = html.replace(marker, uri)
+    return html
 
 
 @dataclass(frozen=True)
@@ -57,8 +70,13 @@ class Kind:
 
 
 _EMPLOYMENT = tuple((label, label) for _, label in people.EMPLOYMENT_TYPES)
+# The email printed on the letterhead changes with the kind of document: each letter's form asks for it,
+# pre-filled with HR Settings' "Email on the letterhead" (also what payslips show).
+_LETTERHEAD_EMAIL = Field("letterhead_email", "Email on the letterhead", required=False)
+_EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 KINDS: dict[str, Kind] = {k.code: k for k in (
     Kind("OFFER", "Offer letter", True, (
+        Field("salutation", "Title", "select", options=(("Mr.", "Mr."), ("Ms.", "Ms."))),
         Field("candidate_name", "Candidate name"),
         Field("candidate_email", "Candidate's personal email"),
         Field("candidate_address", "Candidate address", "textarea", required=False),
@@ -73,6 +91,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("probation_months", "Probation (months)", "number"),
         Field("notice_days", "Notice period after probation (days)", "number"),
         Field("accept_by", "Accept by", "date"),
+        _LETTERHEAD_EMAIL,
     )),
     Kind("APPOINTMENT", "Appointment letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -83,6 +102,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("monthly_salary", "Monthly salary (gross)", "number", filled_by="auto"),
         Field("probation_months", "Probation (months)", "number"),
         Field("notice_days", "Notice period (days)", "number"),
+        _LETTERHEAD_EMAIL,
     )),
     Kind("SALARY_REVISION", "Salary revision letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -94,6 +114,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("reason", "Reason", "select", options=(("Annual review", "Annual review"), ("Promotion", "Promotion"),
                                                       ("Correction", "Correction"))),
         Field("new_designation", "New designation (promotion only)", required=False),
+        _LETTERHEAD_EMAIL,
     )),
     Kind("PROBATION", "Probation confirmation letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -104,6 +125,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("effective_date", "Confirmed from / extended until", "date"),
         Field("reason", "Reason (if extended)", "textarea", required=False),
         Field("notice_days", "Notice period after confirmation (days)", "number"),
+        _LETTERHEAD_EMAIL,
     )),
     Kind("RELIEVING", "Relieving letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -113,6 +135,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("resignation_date", "Resignation date", "date"),
         Field("last_working_day", "Last working day", "date", filled_by="auto"),
         Field("settlement", "Full and final settlement", "select", options=(("Completed", "Completed"), ("In progress", "In progress"))),
+        _LETTERHEAD_EMAIL,
     )),
     Kind("EXPERIENCE", "Experience letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -121,6 +144,7 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("last_working_day", "Last working day", "date", filled_by="auto"),
         Field("role_summary", "What they did (two or three lines)", "textarea"),
         Field("conduct", "Conduct", "select", options=(("good", "Good"), ("very good", "Very good"), ("excellent", "Excellent"))),
+        _LETTERHEAD_EMAIL,
     )),
 )}
 LETTER_KINDS = [k for k in KINDS.values() if not k.for_candidate]
@@ -188,15 +212,12 @@ def _pf(db: Session, basic: Decimal) -> Decimal:
     return min(pf, cap) if cap > 0 else pf
 
 
-def package(db: Session, monthly: Decimal) -> dict:
-    """The offer letter's package page: earnings, employer PF, cost to company, usual deductions and take-home."""
-    earnings = breakup(db, monthly)
-    pf = _pf(db, earnings[0][1])
-    pt = hr_settings.number(db, "professional_tax").quantize(TWO)
-    ctc = monthly + pf
-    take_home = monthly - pf - pt
-    return {"earnings": earnings, "gross": monthly, "employer_pf": pf, "ctc": ctc, "employee_pf": pf, "pt": pt,
-            "take_home": take_home, "pf_pct": hr_settings.number(db, "pf_pct"), "pf_cap": hr_settings.number(db, "pf_cap")}
+def _fmt_dmy(value: str | None) -> str:
+    """13/12/2026, as on the offer letter."""
+    try:
+        return date.fromisoformat(value).strftime("%d/%m/%Y") if value else ""
+    except ValueError:
+        return value or ""
 
 
 def _fmt_date(value: str | None) -> str:
@@ -229,6 +250,7 @@ def _employee_defaults(db: Session, staff: Staff) -> dict:
 def defaults(db: Session, kind: Kind, staff: Staff | None, prefill: dict | None = None) -> dict:
     data = {"probation_months": "6", "notice_days": "30", "work_location": "Hyderabad office",
             "employment_type": "Full time", "reporting_time": "10:00 AM"} if kind.for_candidate else _employee_defaults(db, staff)
+    data["letterhead_email"] = hr_settings.get(db, "letterhead_email")
     data.update({k: v for k, v in (prefill or {}).items() if v})
     return {f.key: str(data.get(f.key, "") or "") for f in kind.fields}
 
@@ -254,6 +276,10 @@ def _clean(kind: Kind, form: dict) -> tuple[dict, str | None]:
             value = str(_dec(value))
         if value and f.kind == "select" and value not in {o[0] for o in f.options}:
             return data, f"Choose {f.label.lower()}."
+        if value and f.key == "letterhead_email":
+            if not _EMAIL_RE.fullmatch(value) or len(value) > 254:
+                return data, f"{f.label}: enter an email address, e.g. hr@covrenttax.com."
+            value = value.lower()
         data[f.key] = value
     # Salaries: above zero and not absurd (FIX-22: a typo of extra zeros went straight into a letter)
     for key, value in data.items():
@@ -276,6 +302,9 @@ def _clean(kind: Kind, form: dict) -> tuple[dict, str | None]:
         if err:
             return data, err if data.get("candidate_email") else "Enter the candidate's email address."
         data["candidate_email"] = email
+        # The candidate answers before they join: accept-by on or before the date of joining
+        if data.get("accept_by") and data.get("joining_date") and data["accept_by"] > data["joining_date"]:
+            return data, "Accept by must be on or before the date of joining."
     return data, None
 
 
@@ -294,6 +323,7 @@ def create(db: Session, actor_id: str, kind_code: str, staff: Staff | None, form
     data, err = _clean(kind, form)
     if err:
         return None, err
+    data["letterhead_email"] = data.get("letterhead_email") or hr_settings.get(db, "letterhead_email")
     doc = HrDocument(kind=kind.code, staff_id=staff.id if staff else None, status="draft", data=data,
                      created_by_account_id=actor_id)
     db.add(doc)
@@ -311,6 +341,7 @@ def update(db: Session, actor_id: str, doc: HrDocument, form: dict) -> str | Non
     data, err = _clean(KINDS[doc.kind], form)
     if err:
         return err
+    data["letterhead_email"] = data.get("letterhead_email") or hr_settings.get(db, "letterhead_email")
     old, doc.data = dict(doc.data), data
     _audit(db, actor_id, "hr_document_updated", doc, old, data)
     db.commit()
@@ -320,29 +351,28 @@ def update(db: Session, actor_id: str, doc: HrDocument, form: dict) -> str | Non
 def render(db: Session, doc: HrDocument) -> str:
     """The document itself (letterhead to signature), as HTML. Final documents use their stored copy."""
     if doc.status == "final" and doc.rendered_html:
-        return doc.rendered_html
+        return _with_images(doc.rendered_html)
+    return _with_images(_render_template(db, doc))
+
+
+def _render_template(db: Session, doc: HrDocument) -> str:
+    """The document from its template, with image markers (see _IMAGE_MARKERS) in place of the images."""
     kind = doc.kind.lower()
     extra = {}
     if doc.kind == "OFFER":
-        joining = doc.data.get("joining_date") or ""
-        year = int(joining[:4]) if joining[:4].isdigit() else time_off.today().year
-        offs = hr_settings.week_off_days(db)
-        extra = {"package": package(db, _dec(doc.data.get("monthly_salary"))),
-                 "leave_types": [lt for lt in hr_settings.leave_types(db, active_only=True)],
-                 "holidays": time_off.holidays(db, year), "holiday_year": year,
-                 "week_offs": [label for i, (_, label) in enumerate(hr_settings.WEEKDAYS) if i in offs],
-                 "lines": lambda text: [line.strip() for line in (text or "").splitlines() if line.strip()]}
+        extra = {"lines": lambda text: [line.strip() for line in (text or "").splitlines() if line.strip()],
+                 "fmt_dmy": _fmt_dmy, "dec": _dec}
     return templates.get_template(f"hr/letters/{kind}.html").render(
         doc=doc, d=doc.data, company=hr_settings.get_all(db), money=money, fmt_date=_fmt_date, in_words=in_words,
         breakup=breakup(db, _dec(doc.data.get("monthly_salary"))) if doc.kind != "PAYSLIP" else [],
-        kind=KINDS.get(doc.kind), draft=doc.status == "draft", watermark=WATERMARK, **extra)
+        kind=KINDS.get(doc.kind), draft=doc.status == "draft", watermark="hr-image:watermark", logo="hr-image:logo", **extra)
 
 
 def finalise(db: Session, actor_id: str, doc: HrDocument) -> str | None:
     if doc.status != "draft":
         return "This document is already final."
     doc.status = "final"  # render the final version (no DRAFT mark), then keep it
-    doc.rendered_html = render(db, doc)
+    doc.rendered_html = _render_template(db, doc)
     doc.finalised_by_account_id, doc.finalised_at = actor_id, datetime.now(timezone.utc)
     _audit(db, actor_id, "hr_document_finalised", doc, {"status": "draft"}, {"status": "final"})
     db.commit()

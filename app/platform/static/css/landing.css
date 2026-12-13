@@ -187,7 +187,12 @@
         margin-top: 0;
         border-radius: 0 0 12px 12px;
         z-index: 50;
+        overscroll-behavior: contain;  /* scrolling the menu never scrolls the page (P1-04) */
     }
+
+    /* the page behind the open mobile menu stays still (P1-04) */
+    html.menu-lock, html.menu-lock body { overflow: hidden; touch-action: none; }
+    html.menu-lock .landing-page .navbar.mobile-open { touch-action: pan-y; }
 
     .landing-page .navbar.mobile-open > li > a {
         padding: 0.65rem 1.2rem;
@@ -1941,11 +1946,18 @@ html[data-theme=dark] .landing-page .theme-icon-moon {
     overflow: hidden;
 }
 
+/* The photo fills its panel (cropped to fit) so no empty bands show above and below it,
+   which stood out in the dark theme (About Us dark-theme report) */
+.about-image-panel { align-items: stretch; }
 .about-image-panel img {
     height: 100%;
-    max-height: 28rem;
-    object-fit: contain;
+    min-height: 20rem;
+    object-fit: cover;
+    object-position: center 30%;
     width: 100%;
+}
+@media (max-width: 1023px) {
+    .about-image-panel img { max-height: 28rem; }
 }
 
 html[data-theme="dark"] .about-image-panel {
@@ -2871,10 +2883,11 @@ html[data-theme=dark] .landing-page .services-globe-points li {
     line-height: 1.35rem;
     text-align: center;
 }
-/* Public pages leave room for the fixed header with pt-24 (96px), but the header is shorter (63px, 49px on
-   phones), which left a strip under it (About, Refer & Earn, Terms). Match the header's real height. */
-.landing-page main#content.pt-24 { padding-top: 63px; }
-@media (max-width: 639px) { .landing-page main#content.pt-24 { padding-top: 49px; } }
+/* Public pages leave room for the fixed header with pt-24 (96px). Match the header's real height instead:
+   77px since the bigger logo (was 63px, which let the header cover the top of Refer & Earn, About, Terms),
+   61px on phones. */
+.landing-page main#content.pt-24 { padding-top: 77px; }
+@media (max-width: 639px) { .landing-page main#content.pt-24 { padding-top: 61px; } }
 
 /* ── Footer background: the company name, large and faint, filling the footer behind its content ── */
 .landing-page .site-footer { position: relative; overflow: hidden; isolation: isolate; }
@@ -3042,3 +3055,56 @@ html[data-theme=dark] .contact-branch__soon strong { color: var(--ink); }
         border-color: rgba(148, 163, 184, 0.25);
     }
 }
+
+/* Responsive images (Dec 2026): picture() wraps photos in <picture> for WebP and phone-size copies.
+   display: contents keeps the layout exactly as when the <img> was a direct child. The <img> width/height only
+   reserve space: tailwind's img { height: auto } and the page rules still set the shown size. */
+picture { display: contents; }
+
+/* Hero readability (Dec 2026): the photo behind the hero text is busy, so the paragraph was hard to read, and in dark
+   mode the theme rules turned it grey and the "Explore workflow" button dark navy. The photo is shown as is (no dark overlay, Dec 2026); the hero text and secondary button keep the same light look in both themes. */
+.landing-page .landing-gallery-copy .hero-copy,
+html[data-theme=dark] .landing-page .landing-gallery-copy .hero-copy {
+    color: #fff;
+    font-weight: 500;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+
+.landing-page .landing-gallery-copy .action-secondary,
+html[data-theme=dark] .landing-page .landing-gallery-copy .action-secondary {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: rgba(255, 255, 255, 0.95);
+    color: #0f172a;
+}
+
+html[data-theme=dark] .landing-page .landing-gallery-copy .action-secondary:hover {
+    background: #fff;
+    color: var(--brand, #2563eb);
+}
+
+
+/* Fixed header (Dec 2026): when a page opens at a #section (e.g. /#team from another page), keep the section
+   below the header. Clicks on the header links are handled in landing.js, which lines up the heading itself. */
+.landing-page section[id] { scroll-margin-top: var(--site-header-h, 84px); }
+
+/* Hero (Dec 2026): a little more space between the title and the paragraph + buttons, on tablet and desktop.
+   Phones keep the tighter layout (the hero is short there). */
+@media (min-width: 640px) {
+    .landing-page .landing-gallery-copy .hero-copy { margin-top: 2.25rem; }
+}
+
+/* Footer bottom (Dec 2026): only the copyright line is left there, centred on every screen size */
+.landing-page .footer-bottom-inner,
+.landing-page .footer-bottom-inner p { justify-content: center; text-align: center; width: 100%; }
+
+/* Header between 1024px and 1279px (Dec 2026): the 8 menu links didn't fit beside the bigger logo, so
+   "About us", "Our team" and "Refer & Earn" broke onto 2-3 lines and the header grew to 103px, covering the top
+   of each page. Slightly tighter links and a slightly smaller logo keep it on one line, 77px tall. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .landing-page .navbar > li > a { font-size: 0.78rem; padding-left: 0.45rem; padding-right: 0.45rem; white-space: nowrap; }
+    .landing-page .public-brand-logo,
+    .landing-page .public-brand-logo img { max-width: 180px; }
+}
+
+/* Refer & Earn: the hero's first line (the "Refer & Earn program" pill) sat right against the header */
+.landing-page #content.pt-24 > #hero.refer-hero { padding-top: 1.5rem; }

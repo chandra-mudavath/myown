@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import event, func, insert, select, update
 from sqlalchemy.engine import Connection
@@ -71,6 +73,30 @@ SEQUENCES: dict[str, SequenceSpec] = {
 }
 
 
+# Yearly counters: one per calendar year (office time), starting at 1 each year, e.g. offer letters
+# CT/HR/2026/0001. The sequence is named <base>_<year>; the stored counter row keeps only the short prefix
+# (the column is 10 characters), the full prefix comes from here.
+YEARLY: dict[str, tuple[str, int, type, str]] = {
+    "HRDOC_OFFER": ("CT/HR/{year}/", 4, HrDocument, "document_number"),
+}
+_OFFICE_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def spec_for(name: str) -> SequenceSpec:
+    if name in SEQUENCES:
+        return SEQUENCES[name]
+    base, _, year = name.rpartition("_")
+    if base in YEARLY and year.isdigit():
+        prefix, width, model, column = YEARLY[base]
+        return SequenceSpec(prefix.format(year=year), width, model, column)
+    raise KeyError(name)
+
+
+def _hr_document_sequence(doc: HrDocument) -> str:
+    base = f"HRDOC_{doc.kind}"
+    return f"{base}_{datetime.now(_OFFICE_TZ).year}" if base in YEARLY else base
+
+
 def _account_sequence(account: AuthAccount) -> str:
     account_type = getattr(account.account_type, "value", account.account_type)
     return f"ACCOUNT_{account_type}"
@@ -81,7 +107,7 @@ _SEQUENCE_FOR: dict[type, Callable[[object], str]] = {AuthAccount: _account_sequ
 for _name, _spec in SEQUENCES.items():
     if _spec.model is not AuthAccount:
         _SEQUENCE_FOR[_spec.model] = lambda _target, _name=_name: _name
-_SEQUENCE_FOR[HrDocument] = lambda doc: f"HRDOC_{doc.kind}"
+_SEQUENCE_FOR[HrDocument] = _hr_document_sequence
 
 
 def _highest_in_use(conn: Connection, spec: SequenceSpec) -> int:
@@ -97,13 +123,14 @@ def _next_value(conn: Connection, name: str) -> tuple[str, int, int]:
     bump = update(table).where(table.c.name == name).values(current_value=table.c.current_value + 1, updated_at=func.now())
     if conn.execute(bump).rowcount == 0:
         # Counter row missing (e.g. create_all made the table before the migration seeded it).
-        spec = SEQUENCES[name]
+        spec = spec_for(name)
         conn.execute(insert(table).values(
-            name=name, prefix=spec.prefix, width=spec.width,
+            name=name, prefix=spec.prefix[:10], width=spec.width,
             current_value=_highest_in_use(conn, spec) + 1, updated_at=func.now(),
         ))
     row = conn.execute(select(table.c.prefix, table.c.width, table.c.current_value).where(table.c.name == name)).one()
-    return row.prefix, row.width, row.current_value
+    prefix = row.prefix if name in SEQUENCES else spec_for(name).prefix  # yearly: the full prefix with the year
+    return prefix, row.width, row.current_value
 
 
 def next_number_on(conn: Connection, name: str) -> str:
@@ -118,7 +145,7 @@ def next_number(db: Session, name: str) -> str:
 
 def _fill_number(mapper, connection: Connection, target) -> None:
     spec_name = _SEQUENCE_FOR[type(target)](target)
-    spec = SEQUENCES[spec_name]
+    spec = spec_for(spec_name)
     explicit = getattr(target, spec.column, None)
     if not explicit:
         setattr(target, spec.column, next_number_on(connection, spec_name))

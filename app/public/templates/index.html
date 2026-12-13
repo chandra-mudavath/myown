@@ -1,5 +1,5 @@
 {% extends "_site_layout.html" %}
-{% block title %}{{ app_name }} | Tax workflow management{% endblock %}
+{% block title %}Covrent Tax{% endblock %}
 {% block meta_desc %}{{ app_name }} helps tax professionals organize client documents, prepare returns, manage filing deadlines, and maintain compliance records.{% endblock %}
 {% block body_class %}landing-page{% endblock %}
 {% block before_header %}
@@ -12,7 +12,7 @@
 <section id="hero" class="landing-gallery" data-landing-gallery aria-label="CovrentTax highlights">
     <div class="landing-gallery-track">
         <div class="landing-slide is-active">
-            <img src="{{ asset('public', 'img/landing_coin.jpg') }}" alt="Tax professional reviewing a return" />
+            {{ picture('public', 'img/landing_coin.jpg', 'Tax professional reviewing a return', sizes='100vw', priority=True) }}
         </div>
     </div>
     <div class="landing-gallery-copy hero-copy-content">
@@ -263,26 +263,22 @@
             </header>
             <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <article class="team-card">
-                    <img src="{{ asset('public', 'img/team-operations.jpg') }}"
-                        alt="Tax operations team member" />
+                    {{ picture('public', 'img/team-operations.jpg', 'Tax operations team member', sizes='(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw') }}
                     <h3><span>Operations</span></h3>
                     <p>Keep deadlines and case progress visible across the firm.</p>
                 </article>
                 <article class="team-card">
-                    <img src="{{ asset('public', 'img/team-preparer.jpg') }}"
-                        alt="Tax preparer team member" />
+                    {{ picture('public', 'img/team-preparer.jpg', 'Tax preparer team member', sizes='(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw') }}
                     <h3><span>Preparation</span></h3>
                     <p>Focus on accurate returns with fewer follow-ups.</p>
                 </article>
                 <article class="team-card">
-                    <img src="{{ asset('public', 'img/team-compliance.jpg') }}"
-                        alt="Tax compliance team member" />
+                    {{ picture('public', 'img/team-compliance.jpg', 'Tax compliance team member', sizes='(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw') }}
                     <h3><span>Compliance</span></h3>
                     <p>Preserve a clear history of every client decision.</p>
                 </article>
                 <article class="team-card">
-                    <img src="{{ asset('public', 'img/team-client-service.jpg') }}"
-                        alt="Tax client service team member" />
+                    {{ picture('public', 'img/team-client-service.jpg', 'Tax client service team member', sizes='(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw') }}
                     <h3>Client <span>service</span></h3>
                     <p>Give clients a more consistent filing experience.</p>
                 </article>

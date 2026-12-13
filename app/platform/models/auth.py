@@ -140,6 +140,7 @@ class AuthEmailVerificationToken(Base):
 # ─────────────────────────────────────────────
 class AuthLoginAttempt(Base):
     __tablename__ = "auth_login_attempts"
+    __table_args__ = (Index("ix_auth_login_attempts_ip_success_created", "ip_address", "success", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("auth_accounts.id", ondelete="SET NULL"), nullable=True, index=True)

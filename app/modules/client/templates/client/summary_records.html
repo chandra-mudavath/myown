@@ -3,26 +3,41 @@
 {% set active_nav = "summary_records" %}
 {% set page_section = "Account" %}
 {% set page_title = "Summary Records" %}
-{% set page_subtitle = "An archive of your completed returns and their key figures, year by year." %}
+{% set page_subtitle = "An archive of your returns and their key figures, year by year." %}
 
 {% block page %}
 <section class="cx-card" aria-labelledby="records-title">
     <div class="cx-card__head">
         <div>
             <h2 class="cx-card__title" id="records-title">{{ ci("archive") }} Filing <span class="cx-accent">history</span></h2>
-            <p class="cx-card__sub">Completed returns appear here after filing.</p>
+            <p class="cx-card__sub">Every tax year you filed with us. Completed returns show the date they were filed.</p>
         </div>
-        <a class="cx-btn cx-btn--soft cx-btn--sm" href="/client/filings">{{ ci("history", "ci ci--sm") }} My filings</a>
     </div>
+    {#- Filled from the client's cases (C9-07: was a placeholder that always showed "No completed returns yet") -#}
+    {% if records %}
     <div class="cx-table-wrap">
         <table class="cx-table">
-            <thead><tr><th>Tax year</th><th>Filing type</th><th>Filed on</th><th>Refund / due</th><th>Status</th></tr></thead>
+            <thead><tr><th>Tax year</th><th>Case</th><th>Filing type</th><th>Filed on</th><th>Est. refund / due</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td><strong>{{ r.year }}</strong></td>
+                    <td class="cx-mono">{{ r.case_number }}</td>
+                    <td>{{ r.type or '—' }}</td>
+                    <td>{{ r.filed_on.strftime('%b %d, %Y') if r.filed_on else '—' }}</td>
+                    <td>{{ r.refund | signed_money if r.refund is not none else '—' }}</td>
+                    <td><span class="cx-badge {{ 'cx-badge--complete' if r.status in ('Completed', 'Closed') else 'cx-badge--in_progress' }}">{{ r.status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
         </table>
     </div>
+    {% else %}
     <div class="cx-empty">
         <span class="cx-empty__icon">{{ ci("archive") }}</span>
-        <h3>No completed <span class="cx-accent">returns yet</span></h3>
-        <p>Once a return is filed and accepted, its summary is saved here so you can reference it in future years.</p>
+        <h3>No <span class="cx-accent">returns yet</span></h3>
+        <p>Once you start a return with us, it appears here year by year so you can reference it later.</p>
     </div>
+    {% endif %}
 </section>
 {% endblock %}

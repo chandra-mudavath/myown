@@ -9,7 +9,7 @@
             <div class="nav-shell flex flex-wrap lg:flex-nowrap items-center justify-between">
                 <div class="nav-brand-wrap order-1">
                     <a class="brand-mark public-brand-logo" href="/" aria-label="{{ app_name or 'CovrentTax' }} home">
-                        <img src="{{ asset('public', 'img/logos/CovrentTaxLogo3.png') }}" alt="{{ app_name or 'CovrentTax' }}" />
+                        {{ picture('public', 'img/logos/CovrentTaxLogo3.png', app_name or 'CovrentTax', sizes='220px', priority=True) }}
                     </a>
                 </div>
                 <ul id="landing-menu"

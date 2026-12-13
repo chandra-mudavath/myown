@@ -3,12 +3,13 @@
     put its line back in nav_groups:
         Review & file: ("update_stage", "/client/update-stage", "stage", "Filing Status"),
         Account:       ("summary_records", "/client/summary-records", "archive", "Summary Records"),
+    My Filings was removed (owner's decision, Dec 2026): Overview had ("filings", "/client/filings", "history", "My Filings");
+    /client/filings now opens the Dashboard.
     Make Payment used to open the Tax Summary tab (/client/tax-summary#payment); it is its own page now.
 -#}
 {%- set nav_groups = [
     ("Overview", [
         ("dashboard", "/client/dashboard", "dashboard", "Dashboard"),
-        ("filings", "/client/filings", "history", "My Filings"),
         ("messages", "/client/messages", "mail", "Messages"),
     ]),
     ("My tax return", [

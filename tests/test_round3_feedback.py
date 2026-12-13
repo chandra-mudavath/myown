@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.main import app
 from app.modules.admin.services import billing
-from app.modules.staff.models.staff import Staff
+from app.modules.staff.models.staff import Staff, StaffRole
 from app.platform.models.auth import AccountType, AuthAccount
 from app.platform.models.billing import Invoice, Payment, Service
 from app.platform.models.case_workflow import CaseComment
@@ -78,7 +78,8 @@ def _staff(env) -> TestClient:
     acc = AuthAccount(email="sam@x.test", password_hash="x", account_type=AccountType.STAFF, is_active=True, is_verified=True)
     db.add(acc)
     db.flush()
-    db.add(Staff(account_id=acc.id, first_name="Sam", last_name="Staff"))
+    # A Manager: only the case team or a Manager can move a case or comment on it (WF-01)
+    db.add(Staff(account_id=acc.id, first_name="Sam", last_name="Staff", role=StaffRole.MANAGER))
     db.commit()
     db.close()
     c = TestClient(app)

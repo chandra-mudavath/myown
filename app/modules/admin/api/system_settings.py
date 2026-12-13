@@ -58,6 +58,11 @@ def stage_move(stage_id: int, account: AdminAccount, db: Session = Depends(get_d
     return _back("stages", svc.move_stage(db, account.id, stage_id, direction), "Stage order saved.")
 
 
+@router.post("/document-types")
+def document_type_add(account: AdminAccount, db: Session = Depends(get_db), name: str = Form(""), category: str = Form("")):
+    return _back("document-types", svc.add_document_type(db, account.id, name, category), "Document type added.")
+
+
 @router.post("/document-types/{type_id}")
 def document_type_update(type_id: int, account: AdminAccount, db: Session = Depends(get_db),
                          name: str = Form(""), is_active: bool = Form(False), max_file_mb: str = Form("")):

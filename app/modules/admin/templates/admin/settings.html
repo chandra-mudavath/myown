@@ -108,6 +108,15 @@
                 </tbody>
             </table>
         </div>
+        {#- Add a new case document type (A7-03) -#}
+        <form method="post" action="/admin/settings/document-types" class="admin-inline-form">
+            <input name="name" maxlength="120" placeholder="New document type, e.g. Form 1099-K" class="admin-filter-input admin-input-sm" required aria-label="New document type name">
+            <select name="category" class="admin-filter-input admin-input-sm" required aria-label="Category of the new document type">
+                <option value="">Category</option>
+                {% for c in document_categories %}<option value="{{ c.code }}">{{ c.name }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="admin-filter-btn">Add type</button>
+        </form>
     </section>
 
     {# ── Chat query topics ── #}
