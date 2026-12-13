@@ -9,7 +9,7 @@
                 <span class="admin-kicker">{{ doc.document_number }}</span>
                 <h1>{{ title }}</h1>
                 <p>
-                    {% if doc.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span> Finalised {{ doc.finalised_at.strftime('%d %b %Y') }}. It can no longer change.
+                    {% if doc.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span> Finalised {{ doc.finalised_at.strftime('%d %b %Y') }}.{% if doc.kind != 'OFFER' %} It can no longer change.{% elif not doc.offer_status %} Use Edit to change it before you send it.{% endif %}
                     {% elif doc.status == 'void' %}<span class="admin-pill admin-pill--slate">Void</span>
                     {% else %}<span class="admin-pill admin-pill--amber">Draft</span> Check it, change anything below, then finalise.{% endif %}
                     {% if doc.kind == 'OFFER' and doc.offer_status %} · Offer {{ offer_statuses[doc.offer_status] | lower }}{% endif %}
@@ -19,6 +19,18 @@
                 {% if doc.kind == 'PAYSLIP' %}<a class="admin-mini-btn" href="/hr/payslips?month={{ doc.period }}">All payslips</a>
                 {% elif doc.kind == 'OFFER' %}<a class="admin-mini-btn" href="/hr/offers">All offers</a>
                 {% elif doc.staff_id %}<a class="admin-mini-btn" href="/hr/employees/{{ doc.staff_id }}?tab=letters">Employee's letters</a>{% endif %}
+                {% if doc.kind == 'OFFER' %}
+                {% if doc.deleted_at %}
+                <form method="post" action="/hr/documents/{{ doc.id }}/restore"><button type="submit" class="admin-mini-btn admin-mini-btn--ok">Restore</button></form>
+                {% else %}
+                {% if doc.status == 'final' %}
+                <form method="post" action="/hr/documents/{{ doc.id }}/edit"{% if doc.offer_status %} onsubmit="return confirm('{{ doc.document_number }} was already sent. Make a corrected copy as a new draft?{{ ' The current offer will be marked withdrawn.' if doc.offer_status == 'sent' else '' }}');"{% endif %}>
+                    <button type="submit" class="admin-mini-btn">{{ 'Edit' if not doc.offer_status else 'Edit (new copy)' }}</button></form>
+                {% endif %}
+                <form method="post" action="/hr/documents/{{ doc.id }}/delete" onsubmit="return confirm('Delete {{ doc.document_number }}? You can restore it from Deleted.');">
+                    <button type="submit" class="admin-mini-btn admin-mini-btn--danger">Delete</button></form>
+                {% endif %}
+                {% endif %}
                 {% if doc.status != 'void' %}
                 <a class="admin-mini-btn admin-mini-btn--ok" href="/hr/documents/{{ doc.id }}/pdf">Download PDF</a>
                 <a class="admin-mini-btn" href="/hr/documents/{{ doc.id }}/print" target="_blank" rel="noopener">Print</a>
@@ -27,6 +39,7 @@
         </div>
     </section>
 
+    {% if doc.deleted_at %}<div class="alert alert--error admin-alert" role="status">This offer is deleted. Restore it to change, send or track it.</div>{% endif %}
     {% if error %}<div class="alert alert--error admin-alert" role="alert">{{ error }}</div>{% endif %}
     {% if saved %}<div class="alert alert--success admin-alert" role="status">{{ saved }}{% if download %} Your PDF is downloading; if it didn't start, <a class="link-primary" href="/hr/documents/{{ doc.id }}/pdf">download it here</a>.{% endif %}</div>{% endif %}
     {% if download %}<meta http-equiv="refresh" content="0;url=/hr/documents/{{ doc.id }}/pdf">{% endif %}
@@ -35,10 +48,10 @@
         <section class="hr-doc-paper" aria-label="Document">{{ letter | safe }}</section>
 
         <aside class="hr-doc-side">
-            {% if doc.status == 'draft' %}
+            {% if doc.status == 'draft' and not doc.deleted_at %}
             <div class="admin-card">
                 <h3 class="admin-card-title">{{ 'One-off items this month' if doc.kind == 'PAYSLIP' else 'Details' }}</h3>
-                <form method="post" action="/hr/documents/{{ doc.id }}" class="admin-form">
+                <form method="post" action="/hr/documents/{{ doc.id }}" class="admin-form" enctype="multipart/form-data">
                     {% if doc.kind == 'PAYSLIP' %}
                     <div class="hr-form-grid">
                         {% for key, label, side in extras %}
@@ -66,7 +79,7 @@
             </div>
             {% endif %}
 
-            {% if doc.kind == 'OFFER' and doc.status == 'final' %}
+            {% if doc.kind == 'OFFER' and doc.status == 'final' and not doc.deleted_at %}
             <div class="admin-card">
                 <h3 class="admin-card-title">Offer</h3>
                 <div class="hr-form-actions">
@@ -81,6 +94,7 @@
                     {% endif %}
                     {% if doc.offer_status == 'accepted' %}
                     {% if doc.staff_id %}<a class="admin-mini-btn" href="/hr/employees/{{ doc.staff_id }}">Open their record</a>
+                    {% elif as_admin %}<span class="admin-form-hint">HR creates their staff account.</span>
                     {% else %}<a class="modal-btn-submit admin-form-submit" href="/hr/employees/new?offer={{ doc.id }}">Create their staff account</a>{% endif %}
                     {% endif %}
                 </div>

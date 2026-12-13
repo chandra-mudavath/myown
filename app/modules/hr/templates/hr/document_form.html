@@ -18,7 +18,7 @@
 
     <section class="admin-section">
         <div class="admin-card">
-            <form method="post" action="/hr/documents" class="admin-form">
+            <form method="post" action="/hr/documents" class="admin-form" enctype="multipart/form-data">
                 <input type="hidden" name="kind" value="{{ kind.code }}">
                 {% if staff %}<input type="hidden" name="staff_id" value="{{ staff.id }}">{% endif %}
                 {% include "hr/partials/document_fields.html" %}

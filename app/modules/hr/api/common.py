@@ -18,7 +18,10 @@ from app.modules.hr.services import hr_settings, people
 def hr_ctx(request: Request, db: Session, account, **extra) -> dict:
     hr_settings.ensure_defaults(db)
     return {"request": request, "account": account, "hr": people.current_hr(db, account), "app_name": settings.APP_NAME,
-            "pending_leaves": db.query(LeaveRequest.id).filter(LeaveRequest.status == "pending").count(), **extra}
+            "pending_leaves": db.query(LeaveRequest.id).filter(LeaveRequest.status == "pending").count(),
+            # an admin on the offer letter pages: the HR menu shows only what admins may open
+            "as_admin": getattr(account, "account_type", None) is not None and account.account_type.name == "ADMIN", **extra}
+
 
 
 def redirect(url: str, **params) -> RedirectResponse:

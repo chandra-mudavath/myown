@@ -3,10 +3,11 @@
     <div class="admin-header-brand">
         <button class="admin-icon-button admin-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar" title="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <span class="admin-mark">CT</span>
-        <span>{{ app_name }} / HR{% if crumb %} / {{ crumb }}{% endif %}</span>
+        <span>{{ app_name }} / {{ 'Admin' if as_admin else 'HR' }}{% if crumb %} / {{ crumb }}{% endif %}</span>
     </div>
     <div class="admin-header-actions">
-        <a class="admin-avatar" href="/hr/profile" title="{{ hr_name }} {{ hr_last_name }}" aria-label="My profile">{{ initials }}</a>
+        {% if as_admin %}<a class="admin-mini-btn" href="/admin/dashboard">Back to admin panel</a>
+        {% else %}<a class="admin-avatar" href="/hr/profile" title="{{ hr_name }} {{ hr_last_name }}" aria-label="My profile">{{ initials }}</a>{% endif %}
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
             <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
             <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>

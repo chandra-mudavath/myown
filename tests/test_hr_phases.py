@@ -190,7 +190,8 @@ def test_amount_in_words():
 OFFER = {"kind": "OFFER", "salutation": "Ms.", "candidate_name": "Meena Shah", "candidate_email": "meena.shah@gmail.com", "candidate_address": "Hyderabad",
          "designation": "Tax Preparer", "department": "Tax", "reporting_manager": "Hema R", "work_location": "Hyderabad office",
          "employment_type": "Full time", "joining_date": "2026-12-01", "reporting_time": "10:00 AM", "monthly_salary": "45000",
-         "probation_months": "6", "notice_days": "30", "accept_by": "2026-11-25"}
+         "probation_months": "6", "notice_days": "30", "accept_by": "2026-11-25",
+         "signatory_name": "Anita Rao", "signatory_title": "Human Resource Manager"}
 
 
 def test_offer_to_new_staff_member(office):

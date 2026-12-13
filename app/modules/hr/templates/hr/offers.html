@@ -19,13 +19,13 @@
 
     <section class="admin-section">
         <div class="hr-chips">
-            {% for key, label in [('', 'All'), ('draft', 'Draft')] + offer_statuses.items() | list %}
+            {% for key, label in [('', 'All'), ('draft', 'Draft')] + offer_statuses.items() | list + [('deleted', 'Deleted')] %}
             <a class="admin-mini-btn{% if status == key %} is-active{% endif %}" href="/hr/offers{{ '?status=' ~ key if key else '' }}">{{ label }}</a>
             {% endfor %}
         </div>
         <div class="admin-table-panel">
             <table class="admin-table admin-table--compact">
-                <thead><tr><th>Candidate</th><th>Number</th><th>Role</th><th>Joining</th><th>Salary / month</th><th>Status</th></tr></thead>
+                <thead><tr><th>Candidate</th><th>Number</th><th>Role</th><th>Joining</th><th>Salary / month</th><th>Status</th><th class="admin-nowrap">Actions</th></tr></thead>
                 <tbody>
                     {% set tone = {'sent': 'blue', 'accepted': 'green', 'declined': 'coral', 'withdrawn': 'slate'} %}
                     {% for d in offers %}
@@ -38,10 +38,26 @@
                         <td>{% if d.status == 'void' %}<span class="admin-pill admin-pill--slate">Void</span>
                             {% elif d.status == 'draft' %}<span class="admin-pill admin-pill--amber">Draft</span>
                             {% elif d.offer_status %}<span class="admin-pill admin-pill--{{ tone[d.offer_status] }}">{{ offer_statuses[d.offer_status] }}</span>
-                            {% else %}<span class="admin-pill admin-pill--teal">Final, not sent</span>{% endif %}</td>
+                            {% else %}<span class="admin-pill admin-pill--teal">Final, not sent</span>{% endif %}
+                            {% if d.deleted_at %}<span class="admin-pill admin-pill--coral">Deleted</span>{% endif %}</td>
+                        {#- Edit / Delete (HR and admins, Dec 2026): a draft opens for changes; a final offer not yet sent goes
+                            back to draft; a sent one is copied into a new draft. Delete hides it (restore under Deleted). -#}
+                        <td class="admin-nowrap hr-row-actions">
+                            {% if d.deleted_at %}
+                            <form method="post" action="/hr/documents/{{ d.id }}/restore"><button type="submit" class="admin-mini-btn">Restore</button></form>
+                            {% else %}
+                            {% if d.status == 'draft' %}<a class="admin-mini-btn" href="/hr/documents/{{ d.id }}">Edit</a>
+                            {% elif d.status == 'final' %}
+                            <form method="post" action="/hr/documents/{{ d.id }}/edit"{% if d.offer_status %} onsubmit="return confirm('{{ d.document_number }} was already sent. Make a corrected copy as a new draft?{{ ' The current offer will be marked withdrawn.' if d.offer_status == 'sent' else '' }}');"{% endif %}>
+                                <button type="submit" class="admin-mini-btn">Edit</button></form>
+                            {% endif %}
+                            <form method="post" action="/hr/documents/{{ d.id }}/delete" onsubmit="return confirm('Delete {{ d.document_number }} ({{ d.data.candidate_name }})? You can restore it from Deleted.');">
+                                <button type="submit" class="admin-mini-btn admin-mini-btn--danger">Delete</button></form>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6" class="empty-cell">No offers here yet.</td></tr>
+                    <tr><td colspan="7" class="empty-cell">{{ 'No deleted offers.' if status == 'deleted' else 'No offers here yet.' }}</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

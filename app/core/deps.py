@@ -88,6 +88,13 @@ def require_hr(account: AuthAccount = Depends(require_verified)) -> AuthAccount:
     return account
 
 
+def require_hr_or_admin(account: AuthAccount = Depends(require_verified)) -> AuthAccount:
+    """HR, or an admin (offer letters only: admins can open, edit and delete offers, Dec 2026)."""
+    if account.account_type not in (AccountType.HR, AccountType.ADMIN):
+        raise AppError("AUTH-010", "HR only", you=_WHO.get(account.account_type, ""))
+    return account
+
+
 # Convenience type aliases for route signatures
 CurrentAccount = Annotated[AuthAccount, Depends(get_current_account)]
 VerifiedAccount = Annotated[AuthAccount, Depends(require_verified)]
@@ -96,3 +103,4 @@ StaffAccount = Annotated[AuthAccount, Depends(require_staff)]
 CaseStaffAccount = Annotated[AuthAccount, Depends(require_case_staff)]
 AdminAccount = Annotated[AuthAccount, Depends(require_admin)]
 HrAccount = Annotated[AuthAccount, Depends(require_hr)]
+HrOrAdminAccount = Annotated[AuthAccount, Depends(require_hr_or_admin)]

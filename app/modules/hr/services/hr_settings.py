@@ -28,7 +28,7 @@ FIELDS = [
     ("company_cin", "CIN (under the website)", "U69200TS2026PTC226019", "text"),
     ("company_reg", "Registration details (footer)", "", "text"),
     ("signatory_name", "Authorised signatory", "", "text"),
-    ("signatory_title", "Signatory's designation", "HR Manager", "text"),
+    ("signatory_title", "Signatory's designation", "Human Resource Manager", "text"),
     ("hr_email", "HR email for staff questions", "hr@covrenttax.com", "text"),
     ("hr_phone", "HR phone", "", "text"),
     ("company_pf_code", "Company PF establishment code (on payslips)", "", "text"),

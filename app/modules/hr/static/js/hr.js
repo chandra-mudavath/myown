@@ -7,6 +7,31 @@
             window.location = row.dataset.href;
         });
     });
+    // Offer letter HR signature dropdown: show the chosen signature, fill in its HR name, open the upload fields
+    var sigSelect = document.querySelector("[data-hr-signature-select]");
+    if (sigSelect) {
+        var preview = document.querySelector("[data-hr-signature-preview]");
+        var newFields = document.querySelector("[data-hr-signature-new]");
+        var hrName = document.getElementById("f-signatory_name");
+        var newName = document.getElementById("f-signature_name");
+        var syncSignature = function (fillName) {
+            var opt = sigSelect.options[sigSelect.selectedIndex];
+            var image = opt && opt.dataset.image;
+            preview.innerHTML = "";
+            if (image) {
+                var img = document.createElement("img");
+                img.src = image; img.alt = "Selected signature";
+                preview.appendChild(img);
+            }
+            var uploading = sigSelect.value === "upload";
+            newFields.hidden = !uploading;
+            if (newName) newName.required = uploading;
+            if (fillName && hrName && opt && opt.dataset.name) hrName.value = opt.dataset.name;
+        };
+        sigSelect.addEventListener("change", function () { syncSignature(true); });
+        if (newName && hrName) newName.addEventListener("input", function () { if (sigSelect.value === "upload") hrName.value = newName.value; });
+        syncSignature(false);
+    }
     var picker = document.querySelector("[data-hr-picker]");
     if (picker) {
         picker.addEventListener("change", function () {

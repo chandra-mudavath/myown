@@ -1,10 +1,41 @@
 {#- The form fields for one document kind. Needs kind (documents.Kind) and values (dict). -#}
 <div class="hr-form-grid">
     {% for f in kind.fields %}
-    <div class="modal-form-group{% if f.kind == 'textarea' %} hr-span-2{% endif %}">
+    <div class="modal-form-group{% if f.kind in ('textarea', 'signature') %} hr-span-2{% endif %}">
         <label for="f-{{ f.key }}">{{ f.label }}{% if f.filled_by == 'auto' %} <small class="hr-later">(from the record)</small>{% elif not f.required %} <small class="hr-later">(optional)</small>{% endif %}</label>
         {% if f.kind == 'textarea' %}
         <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="3" maxlength="1000"{% if f.required %} required{% endif %}>{{ values.get(f.key, '') }}</textarea>
+        {% elif f.kind == 'signature' %}
+        {#- HR signature (Dec 2026): a dropdown of the saved signatures (by HR name), the draft's own, a new upload (saved to
+            the list with its HR name), or none. Choosing a saved one fills in the HR name; the preview is the letter's size. -#}
+        {%- set current = values.get(f.key) or '' -%}
+        {%- set current_id = values.get('signatory_signature_id') or '' -%}
+        {%- set listed = signatures | selectattr('id', 'equalto', current_id) | list -%}
+        {%- set has_own = current and not listed -%}
+        {%- set picked = values.get('signature_choice') or ('sig:' ~ current_id if listed else ('keep' if has_own else ('none' if doc or not signatures else 'sig:' ~ signatures[0].id))) -%}
+        <div class="hr-signature-pick" data-hr-signature>
+            <select id="f-{{ f.key }}" name="signature_choice" data-hr-signature-select>
+                {% for sig in signatures %}
+                <option value="sig:{{ sig.id }}" data-name="{{ sig.name }}" data-image="{{ sig.image }}" {% if picked == 'sig:' ~ sig.id %}selected{% endif %}>{{ sig.name }}</option>
+                {% endfor %}
+                {% if has_own %}<option value="keep" data-image="{{ current }}" {% if picked == 'keep' %}selected{% endif %}>The signature already on this offer</option>{% endif %}
+                <option value="upload" {% if picked == 'upload' %}selected{% endif %}>Upload a new signature…</option>
+                <option value="none" {% if picked == 'none' %}selected{% endif %}>No signature (sign on paper)</option>
+            </select>
+            <span class="hr-signature-preview" data-hr-signature-preview>{% if picked.startswith('sig:') and listed %}<img src="{{ listed[0].image }}" alt="Selected signature">{% elif picked.startswith('sig:') and signatures and picked == 'sig:' ~ signatures[0].id %}<img src="{{ signatures[0].image }}" alt="Selected signature">{% elif picked == 'keep' %}<img src="{{ current }}" alt="Selected signature">{% endif %}</span>
+            {% if has_own and not doc %}<input type="hidden" name="{{ f.key }}" value="{{ current }}">{% endif %}
+        </div>
+        <div class="hr-form-grid hr-signature-new" data-hr-signature-new {% if picked != 'upload' %}hidden{% endif %}>
+            <div class="modal-form-group">
+                <label for="f-signature_name">HR name for this signature</label>
+                <input id="f-signature_name" name="signature_name" maxlength="80" value="{{ values.get('signature_name', '') }}" placeholder="e.g. D. Usha Rani">
+            </div>
+            <div class="modal-form-group">
+                <label for="f-{{ f.key }}-file">Signature image</label>
+                <input id="f-{{ f.key }}-file" name="{{ f.key }}_file" type="file" accept="image/png,image/jpeg">
+            </div>
+        </div>
+        <small class="hr-later">A new signature is saved with its HR name and shows in this list next time. PNG or JPG under 200 KB, cropped close to the signature, on a white or transparent background; it is shown at the same size as the others.</small>
         {% elif f.kind == 'select' %}
         <select id="f-{{ f.key }}" name="{{ f.key }}"{% if f.required %} required{% endif %}>
             {% for value, label in f.options %}<option value="{{ value }}" {% if values.get(f.key) == value %}selected{% endif %}>{{ label }}</option>{% endfor %}

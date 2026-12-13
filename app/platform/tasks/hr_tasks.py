@@ -74,7 +74,8 @@ def offer_emails() -> int:
     try:
         today, sent = time_off.today(), 0
         for doc in db.query(HrDocument).filter(HrDocument.kind == "OFFER", HrDocument.status == "final",
-                                               HrDocument.offer_status.in_(("sent", "accepted"))):
+                                               HrDocument.offer_status.in_(("sent", "accepted")),
+                                               HrDocument.deleted_at.is_(None)):  # deleted offers get no emails
             d = doc.data
             if doc.offer_status == "sent" and d.get("accept_by") == (today + timedelta(days=2)).isoformat():
                 sent += notify.offer_reminder(db, doc, documents.render(db, doc))

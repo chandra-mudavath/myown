@@ -135,3 +135,15 @@ html[data-theme="dark"] .hr-day--W { background: rgba(148, 163, 184, .14); color
 .hr-doc-side { display: grid; gap: 14px; }
 .hr-doc-side .hr-form-grid { grid-template-columns: 1fr; }
 @media (max-width: 1100px) { .hr-doc-layout { grid-template-columns: 1fr; } }
+
+/* Offer letters list: Edit / Delete / Restore in each row (Dec 2026) */
+.hr-row-actions { display: flex; gap: 6px; align-items: center; }
+.hr-row-actions form { margin: 0; display: inline; }
+
+/* Offer letter: HR signature dropdown + preview at the letter's size, and the "new signature" fields (Dec 2026) */
+.hr-signature-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hr-signature-pick select { flex: 1 1 240px; max-width: 360px; }
+.hr-signature-preview img { display: block; height: 26px; width: auto; max-width: 120px; object-fit: contain; object-position: left bottom;
+    box-sizing: content-box; background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 6px; padding: 4px 8px; }
+.hr-signature-new { margin-top: 8px; }
+.hr-signature-new[hidden] { display: none; }

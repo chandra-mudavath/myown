@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.platform.schemas.auth import clean_name
 from app.platform.services import email_check
 from app.core.templates import plain_number, templates
-from app.modules.hr.models.records import HrDocument
+from app.modules.hr.models.records import HrDocument, HrSignature
 from app.modules.hr.services import hr_settings, people, time_off
 from app.modules.staff.models.staff import Staff
 from app.modules.staff.models.staff_records import StaffEmploymentDetails, StaffSalaryHistory
@@ -45,17 +45,78 @@ WATERMARK = _data_uri("letterhead-watermark.png")
 _IMAGE_MARKERS = {"hr-image:logo": LOGO, "hr-image:watermark": WATERMARK}
 
 
-def _with_images(html: str) -> str:
+def _with_images(html: str, signature: str = "") -> str:
     for marker, uri in _IMAGE_MARKERS.items():
         html = html.replace(marker, uri)
-    return html
+    # The HR signature on an offer is the document's own image (doc.data), not a company one
+    return html.replace(SIGNATURE_MARKER, signature or "")
+
+
+# HR signature on the offer letter (Dec 2026): HR uploads a PNG / JPG of the signature with the offer. It is kept in
+# the document's data as a data: URI; the template and the stored final copy hold only SIGNATURE_MARKER.
+SIGNATURE_MARKER = "hr-image:signature"
+# The company's saved HR signature (from letter_heads/HRSignature.pdf, cropped, transparent background):
+# the default choice on a new offer. The offer keeps its own copy, so a later change here leaves old offers as they were.
+SAVED_SIGNATURE = _data_uri("hr-signature.png")
+SIGNATURE_MAX_BYTES = 200 * 1024
+_SIGNATURE_URI = re.compile(r"data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}")
+_SIGNATURE_TYPES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
+
+
+def signature_from_upload(content: bytes) -> tuple[str, str | None]:
+    """A data: URI for an uploaded signature image, or an error. PNG or JPG only (checked by its bytes), 200 KB at most."""
+    if len(content) > SIGNATURE_MAX_BYTES:
+        return "", "The signature image is too large. Use a PNG or JPG under 200 KB."
+    kind = next((t for magic, t in _SIGNATURE_TYPES.items() if content.startswith(magic)), None)
+    if not kind:
+        return "", "The signature must be a PNG or JPG image."
+    return f"data:{kind};base64," + base64.b64encode(content).decode(), None
+
+
+# ── Saved HR signatures (Dec 2026) ──────────────────────────────────────────
+# The offer form lists them by HR name; a new upload is saved with its HR name and appears in the list next time.
+DEFAULT_SIGNER = "D. Usha Rani"  # the signature from letter_heads/HRSignature.pdf
+
+
+def signatures(db: Session) -> list[HrSignature]:
+    """All saved HR signatures, oldest first. The company's first signature is added the first time it is needed."""
+    rows = db.query(HrSignature).order_by(HrSignature.created_at, HrSignature.name).all()
+    if not rows:
+        db.add(HrSignature(name=DEFAULT_SIGNER, image=SAVED_SIGNATURE))
+        db.commit()
+        rows = db.query(HrSignature).order_by(HrSignature.created_at).all()
+    return rows
+
+
+def add_signature(db: Session, actor_id: str | None, name: str, image: str) -> tuple[HrSignature | None, str | None]:
+    """Save an uploaded signature (a data: URI from signature_from_upload) under the signer's name."""
+    try:
+        name = clean_name(name, "HR name", required=True)
+    except ValueError as e:
+        return None, str(e)
+    if len(name) > 80:
+        return None, "HR name can be at most 80 characters."
+    row = HrSignature(name=name, image=image, created_by_account_id=actor_id)
+    db.add(row)
+    db.flush()
+    db.add(AuditLog(actor_account_id=actor_id, action="hr_signature_added", entity_type="hr_signature", entity_id=row.id,
+                    old_values=None, new_values={"name": name}))
+    db.commit()
+    return row, None
+
+
+def _for_audit(data: dict | None) -> dict | None:
+    """Document data for the audit log, without the signature image itself."""
+    if not data or not data.get("signatory_signature"):
+        return data
+    return {**data, "signatory_signature": "(image)"}
 
 
 @dataclass(frozen=True)
 class Field:
     key: str
     label: str
-    kind: str = "text"        # text | textarea | date | number | select
+    kind: str = "text"        # text | textarea | date | number | select | signature (an uploaded image)
     filled_by: str = "hr"     # hr | auto (pre-filled, HR can still correct it in a draft)
     required: bool = True
     options: tuple = ()
@@ -92,6 +153,10 @@ KINDS: dict[str, Kind] = {k.code: k for k in (
         Field("notice_days", "Notice period after probation (days)", "number"),
         Field("accept_by", "Accept by", "date"),
         _LETTERHEAD_EMAIL,
+        # Who signs for the company, printed under "Authorized Signatory" (Dec 2026)
+        Field("signatory_name", "HR name"),
+        Field("signatory_title", "HR designation"),
+        Field("signatory_signature", "HR signature", "signature", required=False),
     )),
     Kind("APPOINTMENT", "Appointment letter", False, (
         Field("employee_name", "Employee name", filled_by="auto"),
@@ -249,10 +314,21 @@ def _employee_defaults(db: Session, staff: Staff) -> dict:
 
 def defaults(db: Session, kind: Kind, staff: Staff | None, prefill: dict | None = None) -> dict:
     data = {"probation_months": "6", "notice_days": "30", "work_location": "Hyderabad office",
-            "employment_type": "Full time", "reporting_time": "10:00 AM"} if kind.for_candidate else _employee_defaults(db, staff)
+            "employment_type": "Full time", "reporting_time": "10:00 AM",
+            "signatory_title": "Human Resource Manager",
+            } if kind.for_candidate else _employee_defaults(db, staff)
+    if kind.code == "OFFER":
+        # the saved signature of HR Settings' signatory if there is one, else the first; its name is the HR name
+        library = signatures(db)
+        named = hr_settings.get(db, "signatory_name")
+        sig = next((x for x in library if x.name == named), library[0])
+        data.update(signatory_name=named or sig.name, signatory_signature=sig.image, signatory_signature_id=sig.id)
     data["letterhead_email"] = hr_settings.get(db, "letterhead_email")
     data.update({k: v for k, v in (prefill or {}).items() if v})
-    return {f.key: str(data.get(f.key, "") or "") for f in kind.fields}
+    values = {f.key: str(data.get(f.key, "") or "") for f in kind.fields}
+    if data.get("signatory_signature_id"):
+        values["signatory_signature_id"] = data["signatory_signature_id"]
+    return values
 
 
 SALARY_MAX = Decimal("10000000")  # 1,00,00,000 a month
@@ -261,6 +337,17 @@ SALARY_MAX = Decimal("10000000")  # 1,00,00,000 a month
 def _clean(kind: Kind, form: dict) -> tuple[dict, str | None]:
     data = {}
     for f in kind.fields:
+        if f.kind == "signature":  # a data: URI made by signature_from_upload (or kept from the draft)
+            value = str(form.get(f.key, "") or "")
+            # Strict shape: the value is put into the letter's HTML as is, so only base64 characters after the prefix
+            if value and (not _SIGNATURE_URI.fullmatch(value) or len(value) > SIGNATURE_MAX_BYTES * 2):
+                return data, "The signature must be a PNG or JPG image."
+            if f.required and not value:
+                return data, f"{f.label} is required."
+            data[f.key] = value
+            if value and form.get("signatory_signature_id"):
+                data["signatory_signature_id"] = str(form["signatory_signature_id"])[:36]
+            continue
         value = " ".join(str(form.get(f.key, "")).split()) if f.kind != "textarea" else str(form.get(f.key, "")).strip()
         value = value[:1000]
         if f.required and not value and not (kind.code == "PROBATION" and f.key == "reason"):
@@ -334,6 +421,8 @@ def create(db: Session, actor_id: str, kind_code: str, staff: Staff | None, form
 
 
 def update(db: Session, actor_id: str, doc: HrDocument, form: dict) -> str | None:
+    if doc.deleted_at:
+        return "Restore the offer first."
     if doc.status != "draft":
         return "Only a draft can be changed."
     if doc.kind == "PAYSLIP":
@@ -343,16 +432,17 @@ def update(db: Session, actor_id: str, doc: HrDocument, form: dict) -> str | Non
         return err
     data["letterhead_email"] = data.get("letterhead_email") or hr_settings.get(db, "letterhead_email")
     old, doc.data = dict(doc.data), data
-    _audit(db, actor_id, "hr_document_updated", doc, old, data)
+    _audit(db, actor_id, "hr_document_updated", doc, _for_audit(old), _for_audit(data))
     db.commit()
     return None
 
 
 def render(db: Session, doc: HrDocument) -> str:
     """The document itself (letterhead to signature), as HTML. Final documents use their stored copy."""
+    signature = (doc.data or {}).get("signatory_signature", "")
     if doc.status == "final" and doc.rendered_html:
-        return _with_images(doc.rendered_html)
-    return _with_images(_render_template(db, doc))
+        return _with_images(doc.rendered_html, signature)
+    return _with_images(_render_template(db, doc), signature)
 
 
 def _render_template(db: Session, doc: HrDocument) -> str:
@@ -365,10 +455,13 @@ def _render_template(db: Session, doc: HrDocument) -> str:
     return templates.get_template(f"hr/letters/{kind}.html").render(
         doc=doc, d=doc.data, company=hr_settings.get_all(db), money=money, fmt_date=_fmt_date, in_words=in_words,
         breakup=breakup(db, _dec(doc.data.get("monthly_salary"))) if doc.kind != "PAYSLIP" else [],
-        kind=KINDS.get(doc.kind), draft=doc.status == "draft", watermark="hr-image:watermark", logo="hr-image:logo", **extra)
+        kind=KINDS.get(doc.kind), draft=doc.status == "draft", watermark="hr-image:watermark", logo="hr-image:logo",
+        signature=SIGNATURE_MARKER, **extra)
 
 
 def finalise(db: Session, actor_id: str, doc: HrDocument) -> str | None:
+    if doc.deleted_at:
+        return "Restore the offer first."
     if doc.status != "draft":
         return "This document is already final."
     doc.status = "final"  # render the final version (no DRAFT mark), then keep it
@@ -390,7 +483,7 @@ def void(db: Session, actor_id: str, doc: HrDocument) -> str | None:
 
 
 def for_staff(db: Session, staff: Staff, final_only: bool = False, kinds: tuple[str, ...] | None = None) -> list[HrDocument]:
-    q = db.query(HrDocument).filter(HrDocument.staff_id == staff.id)
+    q = db.query(HrDocument).filter(HrDocument.staff_id == staff.id, HrDocument.deleted_at.is_(None))
     q = q.filter(HrDocument.status == "final") if final_only else q.filter(HrDocument.status != "void")
     if kinds:
         q = q.filter(HrDocument.kind.in_(kinds))
@@ -435,6 +528,9 @@ OFFER_STATUSES = {"sent": "Sent", "accepted": "Accepted", "declined": "Declined"
 
 def offers(db: Session, status: str = "") -> list[HrDocument]:
     q = db.query(HrDocument).filter(HrDocument.kind == "OFFER")
+    if status == "deleted":
+        return q.filter(HrDocument.deleted_at.isnot(None)).order_by(HrDocument.deleted_at.desc()).all()
+    q = q.filter(HrDocument.deleted_at.is_(None))
     if status == "draft":
         q = q.filter(HrDocument.status == "draft")
     elif status in OFFER_STATUSES:
@@ -442,7 +538,64 @@ def offers(db: Session, status: str = "") -> list[HrDocument]:
     return q.order_by(HrDocument.created_at.desc()).all()
 
 
+# ── Edit / delete an offer (Dec 2026) ──────────────────────────────────────
+# Edit: a final offer not yet sent goes back to draft (same number). Once sent, the letter the candidate has is
+# kept: Edit makes a corrected copy as a new draft, and an offer still waiting for an answer is marked withdrawn.
+# Delete is soft: the offer leaves the lists, stays in the database and the audit log, and can be restored.
+
+def can_reopen(doc: HrDocument) -> bool:
+    return doc.kind == "OFFER" and doc.status == "final" and not doc.offer_status and not doc.deleted_at
+
+
+def reopen(db: Session, actor_id: str, doc: HrDocument) -> str | None:
+    if not can_reopen(doc):
+        return "Only a final offer that hasn't been sent can be edited in place."
+    doc.status, doc.rendered_html, doc.finalised_at, doc.finalised_by_account_id = "draft", None, None, None
+    _audit(db, actor_id, "offer_reopened", doc, {"status": "final"}, {"status": "draft"})
+    db.commit()
+    return None
+
+
+def revise(db: Session, actor_id: str, doc: HrDocument) -> tuple[HrDocument | None, str | None]:
+    """A new draft copied from a sent / answered offer. One still waiting for an answer is marked withdrawn
+    (no email: the corrected offer is sent instead)."""
+    if doc.kind != "OFFER" or doc.status != "final" or not doc.offer_status or doc.deleted_at:
+        return None, "Only a sent offer is copied for changes."
+    copy = HrDocument(kind="OFFER", status="draft", data=dict(doc.data), created_by_account_id=actor_id)
+    db.add(copy)
+    db.flush()
+    if doc.offer_status == "sent":
+        doc.offer_status = "withdrawn"
+        _audit(db, actor_id, "offer_status_changed", doc, {"offer_status": "sent"},
+               {"offer_status": "withdrawn", "replaced_by": copy.document_number})
+    _audit(db, actor_id, "hr_document_created", copy, None, {"kind": "OFFER", "revises": doc.document_number})
+    db.commit()
+    return copy, None
+
+
+def soft_delete(db: Session, actor_id: str, doc: HrDocument) -> str | None:
+    if doc.kind != "OFFER":
+        return "Only offer letters can be deleted."
+    if doc.deleted_at:
+        return "This offer is already deleted."
+    doc.deleted_at, doc.deleted_by_account_id = datetime.now(timezone.utc), actor_id
+    _audit(db, actor_id, "offer_deleted", doc, None, {"deleted": True})
+    db.commit()
+    return None
+
+
+def restore(db: Session, actor_id: str, doc: HrDocument) -> str | None:
+    if doc.kind != "OFFER" or not doc.deleted_at:
+        return "This offer isn't deleted."
+    doc.deleted_at = doc.deleted_by_account_id = None
+    _audit(db, actor_id, "offer_restored", doc, {"deleted": True}, {"deleted": False})
+    db.commit()
+    return None
+
+
 def set_offer_status(db: Session, actor_id: str, doc: HrDocument, status: str) -> str | None:
+    if doc.deleted_at:
+        return "Restore the offer first."
     if doc.kind != "OFFER" or doc.status != "final":
         return "Finalise the offer letter first."
     allowed = {None: {"sent"}, "sent": {"accepted", "declined", "withdrawn"}, "accepted": {"withdrawn"}}

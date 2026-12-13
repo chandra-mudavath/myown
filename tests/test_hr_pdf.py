@@ -194,3 +194,81 @@ def test_cin_under_the_website_when_set(office):
     form.pop("emails_on")
     hr.post("/hr/settings", data=form)
     assert "CIN:</span> <strong style=\"color:#1f2937;\">U74999TG2026PTC123456</strong>" in hr.get(f"/hr/documents/{doc_id}").text
+
+
+# A 1x1 PNG, as an HR signature upload
+_SIGN_PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                          "1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5f8d5"
+                          "9a0000000049454e44ae426082")
+
+
+def test_offer_has_hr_name_designation_and_signature(office):
+    """Offer letter: HR name, designation and a signature from a dropdown of saved signatures (by HR name); a new
+    upload needs an HR name and joins the list (Dec 2026)."""
+    hr, env = office["hr"], office["env"]
+    form = hr.get("/hr/documents/new?kind=OFFER").text
+    assert 'enctype="multipart/form-data"' in form and 'value="Human Resource Manager"' in form
+    assert '<select id="f-signatory_signature" name="signature_choice"' in form and ">D. Usha Rani</option>" in form
+    assert 'value="D. Usha Rani"' in form  # the HR name follows the default signature
+
+    def doc(doc_id):
+        db = env["Session"]()
+        try:
+            return db.get(HrDocument, doc_id)
+        finally:
+            db.close()
+
+    def library():
+        db = env["Session"]()
+        try:
+            return [(x.id, x.name) for x in documents.signatures(db)]
+        finally:
+            db.close()
+
+    (usha_id, _), = library()
+    r = hr.post("/hr/documents", data={**OFFER, "signature_choice": f"sig:{usha_id}"}, follow_redirects=False)
+    saved_id = _doc_id(r.headers["location"])
+    d = doc(saved_id).data
+    assert d["signatory_signature"] == documents.SAVED_SIGNATURE and d["signatory_name"] == "D. Usha Rani"
+    page = hr.get(f"/hr/documents/{saved_id}").text
+    assert "D. Usha Rani" in page and "Human Resource Manager" in page and 'alt="Signature"' in page
+
+    # upload: a file, an HR name, and a PNG / JPG only
+    assert "Choose the signature file" in hr.post("/hr/documents", data={**OFFER, "signature_choice": "upload"}).text
+    no_name = hr.post("/hr/documents", data={**OFFER, "signature_choice": "upload"},
+                      files={"signatory_signature_file": ("sign.png", _SIGN_PNG, "image/png")})
+    assert no_name.status_code == 400 and "Enter the HR name" in no_name.text
+    bad = hr.post("/hr/documents", data={**OFFER, "signature_choice": "upload", "signature_name": "Kavya Reddy"},
+                  files={"signatory_signature_file": ("s.gif", b"GIF89a....", "image/gif")})
+    assert bad.status_code == 400 and "PNG or JPG" in bad.text
+    # a hand-made value that isn't a clean data: URI can't reach the letter's HTML
+    evil = hr.post("/hr/documents", data={**OFFER, "signature_choice": "keep",
+                                          "signatory_signature": 'data:image/png;base64,x" onerror="alert(1)'})
+    assert evil.status_code == 400 and "PNG or JPG" in evil.text
+    assert len(library()) == 1  # nothing was added by the refused uploads
+
+    r = hr.post("/hr/documents", data={**OFFER, "signature_choice": "upload", "signature_name": "Kavya Reddy"},
+                files={"signatory_signature_file": ("sign.png", _SIGN_PNG, "image/png")}, follow_redirects=False)
+    doc_id = _doc_id(r.headers["location"])
+    assert [n for _, n in library()] == ["D. Usha Rani", "Kavya Reddy"]
+    kavya_id = library()[1][0]
+    d = doc(doc_id).data
+    assert d["signatory_name"] == "Kavya Reddy" and d["signatory_signature"].startswith("data:image/png;base64,iVBOR")
+    # next time it is in the dropdown, and this draft has it selected
+    assert ">Kavya Reddy</option>" in hr.get("/hr/documents/new?kind=OFFER").text
+    assert f'value="sig:{kavya_id}" data-name="Kavya Reddy"' in hr.get(f"/hr/documents/{doc_id}").text
+
+    # switching a draft to another saved signature changes the HR name too; finalising stores only the marker
+    hr.post(f"/hr/documents/{doc_id}", data={**OFFER, "signature_choice": f"sig:{usha_id}"})
+    assert doc(doc_id).data["signatory_name"] == "D. Usha Rani"
+    hr.post(f"/hr/documents/{doc_id}", data={**OFFER, "signature_choice": f"sig:{kavya_id}"})
+    hr.post(f"/hr/documents/{doc_id}/finalise")
+    final = doc(doc_id)
+    assert final.status == "final" and documents.SIGNATURE_MARKER in final.rendered_html and "iVBOR" not in final.rendered_html
+    letter = hr.get(f"/hr/documents/{doc_id}").text
+    assert "Kavya Reddy" in letter and "data:image/png;base64,iVBOR" in letter
+
+    # "No signature": the line stays empty for a pen signature
+    hr.post(f"/hr/documents/{saved_id}", data={**OFFER, "signature_choice": "none"})
+    assert doc(saved_id).data["signatory_signature"] == ""
+    assert 'alt="Signature"' not in hr.get(f"/hr/documents/{saved_id}").text.split("Authorized Signatory", 1)[1]
