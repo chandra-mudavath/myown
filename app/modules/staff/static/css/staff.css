@@ -1126,3 +1126,30 @@ html[data-theme="dark"] .staff-clientnav__btn.is-active { color: #93c5fd; }  /* 
 .case-file__msg { height: 30px; padding: 0 10px; font-size: .8rem; }
 .case-file__stage { gap: 4px; }
 .case-file__pill { padding: 4px 12px; font-size: .85rem; }
+
+/* Company logo (Dec 2026): the full logo in the sidebar heading and in the header; phones show only the icon.
+   Dark theme: a white plate so the navy wordmark stays readable. */
+.staff-brand .portal-logo { display: block; width: 190px; max-width: 100%; height: auto; }
+.staff-header .staff-brand .portal-logo { width: 176px; }
+.staff-brand .portal-mark { display: none; width: 38px; height: 38px; }
+.staff-sidebar-brand { flex: 1 1 auto; min-width: 0; }
+html[data-theme="dark"] .staff-brand .portal-logo { background: #fff; border-radius: 10px; padding: 5px 9px; box-sizing: border-box; }
+html[data-theme="dark"] .staff-brand .portal-mark { background: #fff; border-radius: 10px; padding: 3px; box-sizing: border-box; }
+@media (max-width: 600px) {
+    .staff-header .staff-brand .portal-logo { display: none; }
+    .staff-header .staff-brand .portal-mark { display: block; }
+}
+
+/* Fix 13 (Dec 2026): when a table is wider than its box (phones), the "Nothing here yet" message was centred on the
+   whole table and cut off. It now stays in the visible part of the box. */
+@media (max-width: 760px) {
+    td.staff-empty { text-align: left; }
+    td.staff-empty > * { position: sticky; left: 1.25rem; max-width: calc(100vw - 5.5rem); }
+    td.staff-empty .ci { margin: 0 0 10px; }
+}
+
+/* Tables on phones (Dec 2026): IDs and names broke mid-way ("CLI-" / "00000011"). They stay on one line; the
+   table already scrolls sideways inside its box. */
+@media (max-width: 760px) {
+    .staff-table td > a.client-link, .staff-table td > a.staff-cell-link, .staff-table td.col-mono { white-space: nowrap; }
+}

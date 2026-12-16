@@ -75,7 +75,7 @@
                         <td><span class="status-pill-subtle">{{ stage_labels.get(f.status, f.status.replace('_', ' ').title()) }}</span></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="4" class="admin-empty">No tax filings found for this client.</td></tr>
+                    <tr><td colspan="4" class="admin-empty"><span class="admin-empty-text">No tax filings found for this client.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

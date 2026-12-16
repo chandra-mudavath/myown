@@ -44,7 +44,7 @@
                         <td>{{ row.totals.A }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="{{ nav.days | length + 4 }}" class="empty-cell">No active staff.</td></tr>
+                    <tr><td colspan="{{ nav.days | length + 4 }}" class="empty-cell"><span class="admin-empty-text">No active staff.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

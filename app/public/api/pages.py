@@ -3,7 +3,7 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -12,8 +12,35 @@ from app.core.templates import templates
 from app.platform.schemas.auth import clean_name
 from app.platform.services import email_check, referrals
 from app.platform.tasks import email_tasks
+from app.public import seo
 
 router = APIRouter(include_in_schema=False)
+
+
+# ── Search engines and browsers: robots.txt, sitemap.xml and the icons they ask for at the site's root ──
+_ICONS = "app/public/static/img/favicon/"
+_ICON_CACHE = {"Cache-Control": "public, max-age=604800"}  # a week
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse)
+def robots_txt(request: Request):
+    return PlainTextResponse(seo.robots_txt(request))
+
+
+@router.get("/sitemap.xml")
+def sitemap_xml(request: Request):
+    return Response(seo.sitemap_xml(request), media_type="application/xml")
+
+
+@router.get("/favicon.ico")
+def favicon():
+    return FileResponse(_ICONS + "favicon.ico", media_type="image/x-icon", headers=_ICON_CACHE)
+
+
+@router.get("/apple-touch-icon.png")
+@router.get("/apple-touch-icon-precomposed.png")
+def apple_touch_icon():
+    return FileResponse(_ICONS + "apple-touch-icon.png", media_type="image/png", headers=_ICON_CACHE)
 
 
 @router.get("/", response_class=HTMLResponse)

@@ -6,8 +6,8 @@
 <aside class="dashboard-sidebar staff-sidebar" id="dashboard-sidebar">
     <div class="staff-sidebar-heading">
         <a class="staff-sidebar-brand staff-brand" href="/staff/dashboard" aria-label="{{ app_name or 'CovrentTax' }} staff dashboard">
-            <span class="staff-brand-mark" aria-hidden="true">CT</span>
-            <span class="staff-brand-text"><strong>{{ app_name or 'CovrentTax' }}</strong><small>Staff workspace</small></span>
+            {#- the company logo (Dec 2026; was a "CT" box, the name and "Staff workspace") -#}
+            <img class="portal-logo" src="{{ asset('platform', 'img/brand/covrenttax-logo.png') }}" alt="{{ app_name or 'CovrentTax' }}" width="637" height="131">
         </a>
         <button type="button" class="sidebar-toggle staff-sidebar-collapse" data-sidebar-collapse aria-controls="dashboard-sidebar" aria-label="Close menu">
             <span aria-hidden="true"></span>

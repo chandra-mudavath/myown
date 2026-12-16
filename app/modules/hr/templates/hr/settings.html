@@ -112,7 +112,7 @@
                         {% for h in holidays %}
                         <tr><td class="admin-nowrap">{{ h.day.strftime('%d %b %Y') }}</td><td>{{ h.day.strftime('%A') }}</td><td>{{ h.name }}</td>
                             <td><form method="post" action="/hr/settings/holidays/{{ h.id }}/remove" onsubmit="return confirm('Remove {{ h.name }}?');"><button type="submit" class="admin-mini-btn admin-mini-btn--danger">Remove</button></form></td></tr>
-                        {% else %}<tr><td colspan="4" class="empty-cell">No holidays added for {{ year }}.</td></tr>{% endfor %}
+                        {% else %}<tr><td colspan="4" class="empty-cell"><span class="admin-empty-text">No holidays added for {{ year }}.</span></td></tr>{% endfor %}
                     </tbody>
                 </table>
             </div>

@@ -8,6 +8,13 @@
             name="description"
             content="{% block meta_desc %}{{ app_name }} is a secure, enterprise-grade B2B platform for end-to-end US tax preparation, filing, and compliance management.{% endblock %}"
         />
+        {#- Browser tab and search-result icon: the CT logo (Dec 2026; Google showed a globe without it) -#}
+        <link rel="icon" href="/favicon.ico" sizes="48x48" />
+        <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('public', 'img/favicon/favicon-32.png') }}" />
+        <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('public', 'img/favicon/icon-192.png') }}" />
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('public', 'img/favicon/apple-touch-icon.png') }}" />
+        {#- canonical link and share tags: only pages anyone can open fill this (website pages, sign-in, register) -#}
+        {% block seo %}{% endblock %}
 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

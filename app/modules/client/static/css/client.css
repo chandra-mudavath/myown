@@ -1741,3 +1741,38 @@ html[data-theme="dark"] .cx-paydlg, html[data-theme="dark"] .cx-paydlg__main { b
 
 /* Address & contact tab (Dec 2026): the Contact form now sits under the Mailing address form in the same card */
 .cx-merged-part { border-top: 1px solid var(--cx-border); }
+
+/* Mobile fix 4 (Dec 2026): on phones the question text had flex: 1 from 0 width, so Yes/No stayed beside it and
+   squeezed each question to one word per line. The text now takes the full line and Yes/No sits under it. */
+@media (max-width: 640px) {
+    .cx-q__text { flex: 1 1 calc(100% - 28px - 1rem); min-width: 0; }
+    .cx-q .cx-seg { margin-left: calc(28px + 1rem); }
+}
+
+/* Mobile fix 5 (Dec 2026): a <form> can't sit inside a <p>, so the browser split the "invoice for another year"
+   alert into three side-by-side pieces. The text is now one block (a div), with the year button inline. */
+.cx-alert__text { flex: 1 1 auto; min-width: 0; margin: 0; }
+
+/* Mobile fix 11 (Dec 2026): Download Tax Docs had three columns that didn't fit a phone, so Status was cut off.
+   On phones each document is a small block: name on top, status and the button underneath. */
+@media (max-width: 640px) {
+    .cx-table--stack thead { display: none; }
+    .cx-table--stack, .cx-table--stack tbody { display: block; width: 100%; }
+    .cx-table--stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem;
+                          padding: 0.85rem 1rem; border-bottom: 1px solid var(--cx-border); }
+    .cx-table--stack tr:last-child { border-bottom: 0; }
+    .cx-table--stack td { display: block; padding: 0; border: 0; min-width: 0; }
+    .cx-table--stack td:first-child { grid-column: 1 / -1; }
+    .cx-table--stack .cx-badge { white-space: normal; }
+}
+
+/* Mobile fix 12 (Dec 2026): tabs scrolled sideways with a hidden scrollbar, so "Address & contact" looked cut off.
+   On phones the tabs wrap onto a second line instead, so every tab is visible. */
+@media (max-width: 640px) {
+    .cx-tabs__list { flex-wrap: wrap; overflow-x: visible; }
+    .cx-tab { padding: 0.5rem 0.7rem; }
+}
+
+/* Fix 15 (Dec 2026): card titles may wrap on phones ("Where to find these numbers" ran past its card). */
+.cx-card__title { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.cx-card__title .cx-accent { white-space: normal; }

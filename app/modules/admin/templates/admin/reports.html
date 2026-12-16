@@ -72,7 +72,7 @@
                         <td>{{ r.moved_by or '—' }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="7" class="admin-empty">No open case has been in one stage for {{ days }} days or more.</td></tr>
+                    <tr><td colspan="7" class="admin-empty"><span class="admin-empty-text">No open case has been in one stage for {{ days }} days or more.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -99,7 +99,7 @@
                         <td><span class="admin-pill admin-pill--{{ 'coral' if r.days >= 7 else 'amber' if r.days >= 3 else 'slate' }}">{{ r.days }} d</span></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6" class="admin-empty">Every uploaded document has been reviewed.</td></tr>
+                    <tr><td colspan="6" class="admin-empty"><span class="admin-empty-text">Every uploaded document has been reviewed.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -131,7 +131,7 @@
                         <td><strong>{{ r.total }}</strong></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6" class="admin-empty">No staff members yet.</td></tr>
+                    <tr><td colspan="6" class="admin-empty"><span class="admin-empty-text">No staff members yet.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

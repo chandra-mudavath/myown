@@ -48,7 +48,7 @@
                         <td>{% if d.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span>{% else %}<span class="admin-pill admin-pill--amber">Draft</span>{% endif %}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="8" class="empty-cell">No payslips for {{ nav.label }} yet. Generate drafts to start. Employees need job details and a salary first.</td></tr>
+                    <tr><td colspan="8" class="empty-cell"><span class="admin-empty-text">No payslips for {{ nav.label }} yet. Generate drafts to start. Employees need job details and a salary first.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

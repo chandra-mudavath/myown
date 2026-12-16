@@ -1,6 +1,7 @@
 {% extends "auth/_layout.html" %}
 {% from "auth/_icons.html" import icon %}
 {% block title %}Sign In - {{ app_name }}{% endblock %}
+{% block meta_desc %}Sign in to your Covrent Tax account to share documents, follow your tax return and pay securely.{% endblock %}
 {% block auth_heading %}Login with your <span>{{ app_name }} account</span>{% endblock %}
 {% block auth_form %}
 <form id="login-form" class="au-fields" method="POST" action="/auth/login">

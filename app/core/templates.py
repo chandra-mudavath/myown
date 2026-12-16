@@ -49,6 +49,20 @@ templates.env.globals["asset"] = asset
 templates.env.globals["picture"] = picture
 
 
+def _seo(name):
+    """seo helpers, imported when first used (app.public.seo reads settings; keeps this module import-light)."""
+    def call(*args, **kwargs):
+        from app.public import seo
+        return getattr(seo, name)(*args, **kwargs)
+    return call
+
+
+templates.env.globals["canonical_url"] = _seo("canonical")
+templates.env.globals["site_url"] = _seo("site_url")
+templates.env.globals["structured_data"] = _seo("structured_data")
+templates.env.globals["site_name"] = "Covrent Tax"
+
+
 def signed_money(value) -> str:
     """$4,598.00, or ($184.00) for a negative amount (a tax due). Used by the Tax Summary table."""
     from decimal import Decimal

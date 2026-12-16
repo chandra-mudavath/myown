@@ -45,7 +45,7 @@
                         <td>{% if not e.is_active %}<span class="admin-pill admin-pill--coral">Inactive</span>{% elif e.employment_status %}<span class="admin-pill admin-pill--green">{{ e.employment_status }}</span>{% else %}<span class="admin-pill admin-pill--amber">Job details missing</span>{% endif %}</td>
                         <td><a class="link-primary" href="/admin/hr-records/{{ e.id }}">Open &#8250;</a></td>
                     </tr>
-                    {% else %}<tr><td colspan="6" class="empty-cell">No employees found.</td></tr>{% endfor %}
+                    {% else %}<tr><td colspan="6" class="empty-cell"><span class="admin-empty-text">No employees found.</span></td></tr>{% endfor %}
                 </tbody>
             </table>
         </div>
@@ -64,7 +64,7 @@
                     <tr><td><a class="link-primary" href="/admin/hr-records/documents/{{ d.id }}">{{ d.data.employee_name }}</a></td><td>{{ d.document_number }}</td>
                         <td>{{ d.data.paid_days }}</td><td>{{ money(d.data.gross) }}</td><td>{{ money(d.data.total_deductions) }}</td><td><strong>{{ money(d.net_amount) }}</strong></td>
                         <td>{% if d.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span>{% else %}<span class="admin-pill admin-pill--amber">Draft</span>{% endif %}</td></tr>
-                    {% else %}<tr><td colspan="7" class="empty-cell">No payslips for {{ nav.label }}.</td></tr>{% endfor %}
+                    {% else %}<tr><td colspan="7" class="empty-cell"><span class="admin-empty-text">No payslips for {{ nav.label }}.</span></td></tr>{% endfor %}
                     {% if payslip_docs %}<tr class="admin-total-row"><th colspan="5">Total net pay</th><th>{{ money(payslip_docs | sum(attribute='net_amount')) }}</th><th></th></tr>{% endif %}
                 </tbody>
             </table>

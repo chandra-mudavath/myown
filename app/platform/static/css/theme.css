@@ -116,6 +116,10 @@ html:has(> body.admin-page, > body.staff-page, > body.cx-body) {
     --page-zoom: 0.9;
     zoom: var(--page-zoom);
 }
+/* Phones and small tablets keep 100% (Dec 2026): 90% made portal text too small on a phone (labels under 11px). */
+@media (max-width: 760px) {
+    html:has(> body.admin-page, > body.staff-page, > body.cx-body) { --page-zoom: 1; }
+}
 
 /* ── Global Theme Toggle Button ──────────────── */
 .theme-toggle {

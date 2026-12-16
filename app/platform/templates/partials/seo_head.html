@@ -1,0 +1,11 @@
+{#- Search and share tags for pages anyone can open (website pages, sign-in, register); see app/public/seo.py.
+    Needs page_title and page_desc (the page's title and meta_desc blocks) and request. -#}
+{%- set page_url = canonical_url(request) -%}
+<link rel="canonical" href="{{ page_url }}" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="{{ site_name }}" />
+<meta property="og:title" content="{{ page_title | striptags | trim }}" />
+<meta property="og:description" content="{{ page_desc | striptags | trim }}" />
+<meta property="og:url" content="{{ page_url }}" />
+<meta property="og:image" content="{{ site_url(request) }}/static/public/img/favicon/icon-512.png" />
+<meta name="twitter:card" content="summary" />

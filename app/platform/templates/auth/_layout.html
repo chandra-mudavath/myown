@@ -3,6 +3,9 @@
 {#- Shared shell for every auth page: full-page photo, twinkling stars, landing-page colors.
     Form column on the left (centered logo + one-line heading, icon inputs), headline + trust copy on the right.
     No theme: always the same clear look, whatever theme the landing page uses. Child templates fill auth_heading, auth_subtitle (optional) and auth_form. -#}
+{% block seo %}
+{% with page_title = self.title(), page_desc = self.meta_desc() %}{% include "partials/seo_head.html" %}{% endwith %}
+{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ asset('platform', 'css/auth.css') }}" />
 {% endblock %}
@@ -14,7 +17,11 @@
 <div class="au-layout">
     <main class="au-main">
         <div class="au-top">
-            <a class="au-back au-back--mobile" href="/">&larr; Home</a>
+            {#- One Home button, top-left on every screen size (Dec 2026; was a text link on the photo side) -#}
+            <a class="au-home-btn" href="/">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                Home
+            </a>
         </div>
 
         <div class="au-form{% block form_modifier %}{% endblock %}">
@@ -32,7 +39,6 @@
     </main>
 
     <section class="au-copy">
-        <a class="au-back" href="/">&larr; Home</a>
         <div class="au-copy__text">
             <h2>Every return, <span>on track.</span></h2>
             <p>One secure workspace for documents, deadlines, and filing status.</p>

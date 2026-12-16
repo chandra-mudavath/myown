@@ -27,7 +27,7 @@
     <div class="cx-card__body cx-stack">
         {% if pay_error %}<div class="cx-alert cx-alert--error" role="alert">{{ ci("alert") }}<p>{{ pay_error }}</p></div>{% endif %}
         {#- An issued invoice on another tax year (tester report A4-03, Dec 2026) -#}
-        {% if other_year_dues | default([]) %}<div class="cx-alert cx-alert--warn" role="status">{{ ci("alert") }}<p>You also have an invoice to pay for tax year{{ "s" if other_year_dues | length > 1 }}{% for yr in other_year_dues %} <form method="post" action="/client/years" class="cx-inline-form"><input type="hidden" name="next" value="/client/make-payment" /><input type="hidden" name="tax_year" value="{{ yr }}" /><button type="submit" class="cx-link cx-link-btn">{{ yr }}</button></form>{{ "," if not loop.last }}{% endfor %}. Open the year to pay it.</p></div>{% endif %}
+        {% if other_year_dues | default([]) %}<div class="cx-alert cx-alert--warn" role="status">{{ ci("alert") }}<div class="cx-alert__text">You also have an invoice to pay for tax year{{ "s" if other_year_dues | length > 1 }}{% for yr in other_year_dues %} <form method="post" action="/client/years" class="cx-inline-form"><input type="hidden" name="next" value="/client/make-payment" /><input type="hidden" name="tax_year" value="{{ yr }}" /><button type="submit" class="cx-link cx-link-btn">{{ yr }}</button></form>{{ "," if not loop.last }}{% endfor %}. Open the year to pay it.</div></div>{% endif %}
 
         {% set paid_list = paid_invoices | default([]) %}
         {% set paid_up = due <= 0 and paid_list %}

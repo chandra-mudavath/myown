@@ -2,6 +2,7 @@
 {% block title %}Covrent Tax{% endblock %}
 {% block meta_desc %}{{ app_name }} helps tax professionals organize client documents, prepare returns, manage filing deadlines, and maintain compliance records.{% endblock %}
 {% block body_class %}landing-page{% endblock %}
+{% block extra_head %}{{ structured_data(request) }}{% endblock %}
 {% block before_header %}
 <div class="preloader" aria-hidden="true">
     <span></span>

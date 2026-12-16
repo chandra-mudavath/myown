@@ -2,8 +2,8 @@
 <header class="admin-header">
     <div class="admin-header-brand">
         <button class="admin-icon-button admin-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar" title="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-        <span class="admin-mark">CT</span>
-        <span>{{ app_name }} / Admin{% if crumb %} / {{ crumb }}{% endif %}</span>
+        <img class="portal-mark" src="{{ asset('platform', 'img/brand/covrenttax-mark.png') }}" alt="" width="128" height="128">
+        <span class="admin-crumb">{% if crumb %}<span class="admin-crumb__root">{{ app_name }} / Admin / </span><span class="admin-crumb__page">{{ crumb }}</span>{% else %}{{ app_name }} / Admin{% endif %}</span>
     </div>
     <div class="admin-header-actions">
         <button class="admin-icon-button admin-rail-toggle" type="button" aria-label="Open shortcuts and activity" aria-expanded="false" aria-controls="admin-rail" title="Shortcuts" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></button>

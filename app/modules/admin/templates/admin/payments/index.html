@@ -120,7 +120,7 @@
                         <td><strong>${{ '{:,.2f}'.format(r.balance) }}</strong></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="9" class="admin-empty">{% if q or status or period %}No invoices match.{% else %}No invoices yet. Create one with <strong>New invoice</strong>.{% endif %}</td></tr>
+                    <tr><td colspan="9" class="admin-empty"><span class="admin-empty-text">{% if q or status or period %}No invoices match.{% else %}No invoices yet. Create one with <strong>New invoice</strong>.{% endif %}</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

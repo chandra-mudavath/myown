@@ -23,7 +23,6 @@
             rectOf(".au-form", 24),
             rectOf(".au-top", 8),
             rectOf(".au-copy__text", 16),
-            rectOf(".au-copy .au-back", 12),
         ];
         const max = Number(field.dataset.max) || 48;
         const target = Math.round(Math.min(max, Math.max(20, (box.width * box.height) / 14000)));

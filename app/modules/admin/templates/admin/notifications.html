@@ -56,7 +56,7 @@
                         <td class="admin-nowrap">{% if e.href %}<a href="{{ e.href }}" class="admin-open-btn" aria-label="Open {{ e.label | lower }}{{ ' for ' ~ e.client_name if e.filing else '' }}">Open</a>{% else %}<span class="admin-muted admin-inline">—</span>{% endif %}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6" class="admin-empty">Nothing here yet.</td></tr>
+                    <tr><td colspan="6" class="admin-empty"><span class="admin-empty-text">Nothing here yet.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

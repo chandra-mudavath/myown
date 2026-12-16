@@ -101,3 +101,25 @@ document.addEventListener("click", function (e) {
     const modal = document.getElementById("avatar-lightbox-modal");
     if (e.target === modal) window.closeAvatarModal();
 });
+
+// HR letters on phones (Dec 2026): the letter keeps its A4 layout and is scaled down to fit its box
+// (CSS sets .hr-doc-page to 760px wide below 820px). The box height follows the scaled letter.
+(() => {
+    const fit = () => {
+        document.querySelectorAll(".hr-doc-paper").forEach((box) => {
+            const page = box.querySelector(".hr-doc-page");
+            if (!page) return;
+            page.style.transform = "";
+            box.style.height = "";
+            const pageWidth = page.offsetWidth;
+            const room = box.clientWidth;
+            if (!pageWidth || pageWidth <= room) return;
+            const scale = room / pageWidth;
+            page.style.transform = `scale(${scale})`;
+            box.style.height = `${Math.ceil(page.offsetHeight * scale) + 2}px`;
+        });
+    };
+    document.addEventListener("DOMContentLoaded", fit);
+    window.addEventListener("load", fit);
+    window.addEventListener("resize", fit);
+})();

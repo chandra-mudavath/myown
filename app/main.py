@@ -82,6 +82,28 @@ async def security_headers(request: Request, call_next):
 _PRIVATE_PREFIXES = ("/client", "/staff", "/admin", "/hr", "/chat", "/auth/change-password")
 
 
+# HEAD (search engines and link checkers ask it before GET) gets the GET answer without the body, instead of 405.
+# Only on the public website pages and robots/sitemap/icons: some signed-in GET links do things (sign out, verify),
+# and a HEAD must never trigger those. The app sees a GET on a copy of the request; the server sends no body.
+class HeadAsGet:
+    def __init__(self, app):
+        from app.public.seo import PUBLIC_PAGES
+        self.app = app
+        self.paths = {path for path, _, _ in PUBLIC_PAGES} | {
+            "/robots.txt", "/sitemap.xml", "/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "HEAD" or scope["path"] not in self.paths:
+            return await self.app(scope, receive, send)
+
+        async def send_headers_only(message):
+            if message["type"] == "http.response.body":
+                message = {"type": "http.response.body", "body": b"", "more_body": message.get("more_body", False)}
+            await send(message)
+
+        await self.app(dict(scope, method="GET"), receive, send_headers_only)
+
+
 # Idle timeout: each request renews the sign-in cookie, so only doing nothing for SESSION_IDLE_MINUTES signs out
 app.middleware("http")(renew_session)
 
@@ -89,6 +111,7 @@ app.middleware("http")(renew_session)
 # Production: answer only for our own host names, so a forged Host header can't end up in emailed links
 if settings.is_production:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+app.add_middleware(HeadAsGet)  # outermost: every route answers HEAD like GET
 
 
 # Static files: each module serves its own static/ folder (see app/core/assets.py).

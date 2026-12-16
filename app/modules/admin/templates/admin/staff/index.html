@@ -90,7 +90,7 @@
                     {% else %}
                     <tr>
                         <td colspan="7" class="empty-cell">
-                            No staff members found.
+                            <span class="admin-empty-text">No staff members found.</span>
                         </td>
                     </tr>
                     {% endif %}
@@ -119,7 +119,7 @@
                         <td><a href="/admin/hr/{{ h.id }}" class="admin-eye-btn" aria-label="View {{ h.first_name }} {{ h.last_name or '' }}" title="View HR details">{{ ci("eye") }}</a></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="5" class="empty-cell">No HR accounts yet. Use Add New Staff and choose the HR role.</td></tr>
+                    <tr><td colspan="5" class="empty-cell"><span class="admin-empty-text">No HR accounts yet. Use Add New Staff and choose the HR role.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

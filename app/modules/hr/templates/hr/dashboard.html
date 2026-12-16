@@ -81,7 +81,7 @@
                         <td class="admin-nowrap"><a href="/hr/employees/{{ e.id }}" class="link-primary">Open &#8250;</a></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="7" class="empty-cell">{{ 'No employees match this search.' if q or status else 'No staff accounts yet. Use + New staff account to add the first one.' }}</td></tr>
+                    <tr><td colspan="7" class="empty-cell"><span class="admin-empty-text">{{ 'No employees match this search.' if q or status else 'No staff accounts yet. Use + New staff account to add the first one.' }}</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

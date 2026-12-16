@@ -621,3 +621,38 @@
 .au-copy__text h2 span {
     color: var(--au-heading-accent);
 }
+
+/* Home button, top-left on every auth page (Dec 2026). Glass style so it reads on the photo. */
+.au-top { justify-content: flex-start; }
+.au-copy { justify-content: flex-end; }
+.au-home-btn {
+    align-items: center;
+    backdrop-filter: blur(6px);
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    color: #fff;
+    display: inline-flex;
+    font-size: 0.85rem;
+    font-weight: 600;
+    gap: 0.4rem;
+    line-height: 1;
+    padding: 0.55rem 1rem 0.55rem 0.8rem;
+    text-decoration: none;
+    text-shadow: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.au-home-btn:hover { background: var(--brand); border-color: var(--brand); }
+.au-home-btn:hover svg { transform: translateX(-2px); }
+.au-home-btn svg { transition: transform 0.15s; }
+.au-home-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+/* Mobile fix 2 (Dec 2026): on phones the single column was "1fr", which grows to the widest field row, so the
+   register form was 14px wider than a 320px screen. minmax(0, 1fr) keeps it to the screen. */
+@media (max-width: 900px) {
+    .au-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+    .au-row { grid-template-columns: minmax(0, 1fr); }
+}
+.au-main, .au-form, .au-fields, .au-input, .au-row > * { min-width: 0; }

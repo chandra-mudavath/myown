@@ -20,7 +20,7 @@ from app.modules.staff.models.staff import Staff
 from app.platform.models.tax_filing import TaxFiling
 from app.platform.services import access_log, intake, payments as client_payments, tax_summary
 # The client tabs in the sidebar and the case details, as staff see them (client feedback, Nov 2026)
-from app.modules.staff.api.staff import _case_comments, _case_view, _client_nav, _client_nav_no_case, _intake_context, efile_pins
+from app.modules.staff.api.staff import _case_comments, _case_view, _latest_comments, _client_nav, _client_nav_no_case, _intake_context, efile_pins
 from app.platform.services.catalog import (
     case_document_types,
     document_categories,
@@ -295,9 +295,20 @@ def admin_cases_queue(
 
     filings = query.order_by(TaxFiling.created_at.desc()).all()
     teams = assignments.team_names(db, [f.id for f in filings])
+    # same columns as the staff Clients table (client feedback, Dec 2026)
+    comments = _latest_comments(db, [f.id for f in filings])
+    client_ids = list({f.client_id for f in filings if f.client_id})
+    clients = {c.id: c for c in db.query(Client).filter(Client.id.in_(client_ids or [""])).all()}
     formatted_filings = []
-    for f in filings:
+    for i, f in enumerate(filings):
+        c = clients.get(f.client_id)
         formatted_filings.append({
+            "sno": i + 1,
+            "customer_no": c.client_number if c else None,
+            "email": f.email,
+            "phone": f.phone or (c.phone if c else None),
+            "comment": comments.get(f.id),
+            "joined": c.created_at if c else None,  # the client's sign-up date, as in the staff Clients table
             "team": teams.get(f.id, []),
             "id": f.id,
             "case_id": f.get_case_id(db),

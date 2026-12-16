@@ -242,7 +242,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="5" class="admin-empty">No documents uploaded for this case yet.</td></tr>
+                    <tr><td colspan="5" class="admin-empty"><span class="admin-empty-text">No documents uploaded for this case yet.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -271,7 +271,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="4" class="admin-empty">Nobody is assigned yet. Until someone is, case messages go to all staff.</td></tr>
+                    <tr><td colspan="4" class="admin-empty"><span class="admin-empty-text">Nobody is assigned yet. Until someone is, case messages go to all staff.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -339,7 +339,7 @@
                         <td><strong>${{ '{:,.2f}'.format(r.balance) }}</strong></td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="5" class="admin-empty">No invoices for this case yet.</td></tr>
+                    <tr><td colspan="5" class="admin-empty"><span class="admin-empty-text">No invoices for this case yet.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -367,7 +367,7 @@
                         <td>{{ r.status_label }}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="6" class="admin-empty">No payments for {{ filing.tax_year }} yet.</td></tr>
+                    <tr><td colspan="6" class="admin-empty"><span class="admin-empty-text">No payments for {{ filing.tax_year }} yet.</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

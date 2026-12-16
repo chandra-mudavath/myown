@@ -9,11 +9,9 @@
     <div class="staff-header-left">
         {% include "partials/sidebar_toggle.html" %}
         <a class="staff-brand" href="/staff/dashboard" aria-label="{{ app_name or 'CovrentTax' }} staff dashboard">
-            <span class="staff-brand-mark" aria-hidden="true">CT</span>
-            <span class="staff-brand-text">
-                <strong>{{ app_name or 'CovrentTax' }}</strong>
-                <small>Staff workspace</small>
-            </span>
+            {#- the company logo; phones show only the icon (Dec 2026) -#}
+            <img class="portal-logo" src="{{ asset('platform', 'img/brand/covrenttax-logo.png') }}" alt="{{ app_name or 'CovrentTax' }}" width="637" height="131">
+            <img class="portal-mark" src="{{ asset('platform', 'img/brand/covrenttax-mark.png') }}" alt="" width="128" height="128">
         </a>
     </div>
 

@@ -57,7 +57,7 @@
                         </td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="7" class="empty-cell">{{ 'No deleted offers.' if status == 'deleted' else 'No offers here yet.' }}</td></tr>
+                    <tr><td colspan="7" class="empty-cell"><span class="admin-empty-text">{{ 'No deleted offers.' if status == 'deleted' else 'No offers here yet.' }}</span></td></tr>
                     {% endfor %}
                 </tbody>
             </table>

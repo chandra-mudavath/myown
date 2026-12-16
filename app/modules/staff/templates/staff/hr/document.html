@@ -18,5 +18,5 @@
             <a class="staff-btn staff-btn--primary" href="/staff/hr/documents/{{ doc.id }}/pdf">{{ ci("download", "ci ci--sm") }} Download PDF</a>
         </div>
     </div>
-    <section class="hr-doc-paper" aria-label="Document">{{ letter | safe }}</section>
+    <section class="hr-doc-paper" aria-label="Document"><div class="hr-doc-page">{{ letter | safe }}</div></section>
 {% endblock %}

@@ -2,6 +2,10 @@
     Pages extend this and fill `page`. Optional: `extra_head`, `before_header`, `extra_scripts`. -#}
 {% extends "base.html" %}
 
+{% block seo %}
+{% with page_title = self.title(), page_desc = self.meta_desc() %}{% include "partials/seo_head.html" %}{% endwith %}
+{% endblock %}
+
 {% block head %}
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

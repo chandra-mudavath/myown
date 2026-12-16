@@ -75,17 +75,21 @@
         {% endif %}
 
         <div class="admin-table-panel">
-            <table class="admin-table">
+            <table class="admin-table admin-queue-table">
                 <thead>
                     <tr>
                         <th class="admin-check-col"><input type="checkbox" data-select-all aria-label="Select all cases on this page"></th>
-                        <th>Case ID</th>
+                        <th class="col-sno">S.No</th>
                         <th>Client Name</th>
+                        <th>Customer No</th>
+                        <th>Email</th>
+                        <th>Phone</th>
                         <th>Tax Year</th>
-                        <th>Filing Type</th>
-                        <th>Status</th>
+                        <th>Latest Stage</th>
                         <th>Assigned to</th>
-                        <th>Created Date</th>
+                        <th>Comment</th>
+                        <th>Joined Date</th>
+                        <th class="col-actions"><span class="sr-only">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -93,31 +97,31 @@
                     {% for f in filings %}
                     <tr>
                         <td class="admin-check-col"><input type="checkbox" name="case_ids" value="{{ f.id }}" form="bulk-assign" data-select-row aria-label="Select {{ f.case_id }}"></td>
-                        <td>
-                            <a href="/admin/cases/{{ f.id }}" class="link-primary">
-                                {{ f.case_id }}
-                            </a>
-                        </td>
+                        <td class="col-sno">{{ f.sno }}</td>
                         <td>
                             <a href="/admin/clients/{{ f.client_id }}" class="link-primary">
-                                👤 {{ f.client_name }}
+                                {{ f.client_name }}
                             </a>
                         </td>
+                        <td class="col-mono">{{ f.customer_no or '—' }}</td>
+                        <td class="col-email">{{ f.email or '—' }}</td>
+                        <td class="admin-nowrap">{{ f.phone or '—' }}</td>
                         <td>{{ f.tax_year }}</td>
-                        <td>{{ f.filing_type or 'Federal & State' }}</td>
                         <td>
                             <span class="status-pill-subtle">
                                 {{ stage_labels.get(f.status, f.status.replace('_', ' ').title()) }}
                             </span>
                         </td>
-                        <td>{% if f.team %}{{ f.team | join(', ') }}{% else %}<span class="admin-muted admin-inline">Unassigned</span>{% endif %}</td>
-                        <td>{{ f.created_at.strftime('%b %d, %Y') if f.created_at else 'N/A' }}</td>
+                        <td class="col-team">{% if f.team %}{% for n in f.team %}<span>{{ n }}</span>{% endfor %}{% else %}<span class="admin-muted admin-inline">Unassigned</span>{% endif %}</td>
+                        <td class="col-comment">{% if f.comment %}{{ f.comment }}{% else %}<span class="admin-muted admin-inline">—</span>{% endif %}</td>
+                        <td class="admin-nowrap">{{ f.joined.strftime('%b %d, %Y') if f.joined else '—' }}</td>
+                        <td class="col-actions"><a class="admin-row-view" href="/admin/cases/{{ f.id }}">View</a></td>
                     </tr>
                     {% endfor %}
                     {% else %}
                     <tr>
-                        <td colspan="8" class="empty-cell">
-                            {% if assigned == 'none' and not q and not selected_status %}Every filing has someone assigned. New filings will appear here until they're assigned.{% else %}No tax filings found in the queue.{% endif %}
+                        <td colspan="12" class="empty-cell">
+                            <span class="admin-empty-text">{% if assigned == 'none' and not q and not selected_status %}Every filing has someone assigned. New filings will appear here until they're assigned.{% else %}No tax filings found in the queue.{% endif %}</span>
                         </td>
                     </tr>
                     {% endif %}

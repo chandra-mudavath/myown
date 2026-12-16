@@ -45,7 +45,7 @@
     {% if download %}<meta http-equiv="refresh" content="0;url=/hr/documents/{{ doc.id }}/pdf">{% endif %}
 
     <div class="hr-doc-layout">
-        <section class="hr-doc-paper" aria-label="Document">{{ letter | safe }}</section>
+        <section class="hr-doc-paper" aria-label="Document"><div class="hr-doc-page">{{ letter | safe }}</div></section>
 
         <aside class="hr-doc-side">
             {% if doc.status == 'draft' and not doc.deleted_at %}

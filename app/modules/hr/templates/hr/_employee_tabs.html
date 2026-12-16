@@ -109,7 +109,7 @@
                     <td><strong>{{ money(r.new_salary) }}</strong></td>
                     <td>{{ ('+' if r.hike_percentage > 0 else '') ~ r.hike_percentage ~ '%' if r.hike_percentage is not none else '—' }}</td>
                     <td>{{ r.reason or '—' }}</td></tr>
-                {% else %}<tr><td colspan="5" class="empty-cell">No salary recorded yet.</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="5" class="empty-cell"><span class="admin-empty-text">No salary recorded yet.</span></td></tr>{% endfor %}
             </tbody>
         </table>
     </div>
@@ -141,7 +141,7 @@
                     <td class="admin-nowrap">{{ d.uploaded_at.strftime(fmt) if d.uploaded_at else '—' }}</td>
                     <td class="admin-nowrap">{% if d.expiry_date %}{{ d.expiry_date.strftime(fmt) }}{% else %}—{% endif %}</td>
                     <td class="admin-nowrap">{% if editable and d.expiry_date %}<form method="post" action="{{ base }}/files/{{ d.id }}/renewal" class="admin-inline"><button type="submit" class="admin-mini-btn">Ask for renewal</button></form>{% endif %}</td></tr>
-                {% else %}<tr><td colspan="5" class="empty-cell">No documents on file yet.</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="5" class="empty-cell"><span class="admin-empty-text">No documents on file yet.</span></td></tr>{% endfor %}
             </tbody>
         </table>
     </div>
@@ -177,7 +177,7 @@
                     <td class="admin-nowrap">{{ d.document_number }}</td>
                     <td>{% if d.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span>{% else %}<span class="admin-pill admin-pill--amber">Draft</span>{% endif %}</td>
                     <td class="admin-nowrap">{{ (d.finalised_at or d.created_at).strftime(fmt) }}</td></tr>
-                {% else %}<tr><td colspan="4" class="empty-cell">No letters yet.</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="4" class="empty-cell"><span class="admin-empty-text">No letters yet.</span></td></tr>{% endfor %}
             </tbody>
         </table>
     </div>
@@ -231,7 +231,7 @@
                     <td class="admin-nowrap">{{ d.document_number }}</td><td>{{ d.data.paid_days }}</td>
                     <td><strong>{{ money(d.net_amount) }}</strong></td>
                     <td>{% if d.status == 'final' %}<span class="admin-pill admin-pill--green">Final</span>{% else %}<span class="admin-pill admin-pill--amber">Draft</span>{% endif %}</td></tr>
-                {% else %}<tr><td colspan="5" class="empty-cell">No payslips yet.{% if editable %} Generate them from Payslips.{% endif %}</td></tr>{% endfor %}
+                {% else %}<tr><td colspan="5" class="empty-cell"><span class="admin-empty-text">No payslips yet.{% if editable %} Generate them from Payslips.{% endif %}</span></td></tr>{% endfor %}
             </tbody>
         </table>
     </div>

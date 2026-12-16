@@ -108,7 +108,7 @@
                             <td><a href="/admin/referrals/{{ l.id }}" class="admin-mini-btn">Open</a></td>
                         </tr>
                         {% else %}
-                        <tr><td colspan="10" class="admin-empty">{% if q or staff or due %}No referrals match.{% else %}No referrals yet. They appear when clients refer a colleague, sign up with a referral link, or when you add one.{% endif %}</td></tr>
+                        <tr><td colspan="10" class="admin-empty"><span class="admin-empty-text">{% if q or staff or due %}No referrals match.{% else %}No referrals yet. They appear when clients refer a colleague, sign up with a referral link, or when you add one.{% endif %}</span></td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

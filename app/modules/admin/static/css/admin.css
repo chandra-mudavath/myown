@@ -12,7 +12,7 @@
     --p-tile: #ccfbf1;
     --p-soft: #f0fdfa;
 
-    --admin-sidebar: 238px; --admin-rail: 230px; --admin-pad: clamp(24px, 3vw, 48px);
+    --admin-sidebar: 256px; /* was 238px; wider for the company logo (Dec 2026) */ --admin-rail: 230px; --admin-pad: clamp(24px, 3vw, 48px);
     --admin-shadow: 0 8px 22px -14px rgba(15, 23, 42, .28); --admin-shadow-hover: 0 14px 28px -16px rgba(15, 23, 42, .4);
     --brand: var(--p-main); --brand-dark: var(--p-dark); --brand-soft: var(--p-soft); --blue: var(--p-main);
     --accent-text: var(--p-dark);
@@ -713,7 +713,7 @@ html[data-theme="dark"] .admin-pill--blue { color: #93c5fd; }
 .admin-form-submit { width: auto; padding-inline: 1.2rem; }
 .admin-profile-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
 .admin-profile-head strong { display: block; color: var(--ink); font-size: 1rem; }
-.admin-profile-head span { display: block; margin-bottom: .5rem; color: var(--muted); font-size: .82rem; }
+.admin-profile-head div > span { display: block; margin-bottom: .5rem; color: var(--muted); font-size: .82rem; }
 .admin-profile-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex: none; }
 .admin-profile-photo--initials { display: grid; place-items: center; background: var(--brand-soft); color: var(--accent-text); font-weight: 700; }
 @media (max-width: 760px) { .admin-form-row { grid-template-columns: 1fr; } }
@@ -1079,3 +1079,81 @@ body.admin-drawer-open { overflow: hidden; }
 .admin-card .admin-note + .admin-note { margin-top: .5rem; }
 #personal, #tax-notes, #documents, #tax-summary, #payments, #bank, #fbar, #efile, #refund, #comments, #workflow { scroll-margin-top: 16px; }
 .admin-card p.admin-gap { margin-bottom: 1.2rem; }
+
+/* Company logo in the portal sidebar and header (Dec 2026): the full logo at the top of the sidebar (wider sidebar to
+   fit it), the icon in the header beside the breadcrumb. Dark theme: a white plate so the navy wordmark stays readable. */
+.admin-brand.admin-brand--logo { justify-content: center; padding: 2px 4px 18px; }
+.admin-brand--logo .portal-logo { display: block; width: 100%; max-width: 212px; height: auto; }
+.admin-header-brand .portal-mark { display: block; width: 36px; height: 36px; flex: 0 0 auto; }
+html[data-theme="dark"] .admin-brand--logo .portal-logo { background: #fff; border-radius: 10px; padding: 6px 10px; box-sizing: border-box; }
+html[data-theme="dark"] .admin-header-brand .portal-mark { background: #fff; border-radius: 10px; padding: 3px; box-sizing: border-box; }
+@media (min-width: 1024px) and (max-width: 1279px) {
+    .admin-layout, .admin-layout.admin-layout--no-rail { grid-template-columns: 224px minmax(0, 1fr); }
+}
+
+/* Work Queue: staff Clients table columns (Dec 2026) */
+.admin-queue-table th, .admin-queue-table td { padding: 0.7rem 0.75rem; }
+.admin-queue-table td { white-space: nowrap; }
+.admin-queue-table .col-sno { width: 1%; color: var(--muted); }
+.admin-queue-table .col-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8rem; }
+.admin-queue-table .col-email { color: var(--muted); }
+.admin-queue-table .col-comment { white-space: normal; min-width: 160px; max-width: 260px; overflow-wrap: anywhere; }
+.admin-queue-table .col-actions { width: 1%; text-align: right; }
+.admin-row-view { display: inline-block; padding: 0.3rem 0.75rem; border: 1px solid var(--brand); border-radius: 8px; color: var(--accent-text); font-weight: 600; font-size: 0.8rem; text-decoration: none; background: var(--surface); }
+.admin-row-view:hover { background: var(--brand-soft); }
+.admin-queue-table .col-team span { display: block; line-height: 1.35; }
+
+/* Mobile fix 7 (Dec 2026): on phones the New invoice services table was wider than its box, so the Quantity
+   input was cut off. Tighter cells and a narrower quantity box keep all three columns on screen. */
+@media (max-width: 600px) {
+    .admin-table--money th, .admin-table--money td { padding: 0.6rem 0.5rem; }
+    .admin-table--money .admin-input-xs { width: 64px; }
+}
+
+/* Mobile fix 8 (Dec 2026): the "Assign to…" dropdown grew to its longest option (name · role · cases) and ran out
+   of the card on phones. Dropdowns now stay inside the bar; on phones each takes a full line. */
+.admin-bulk-bar .admin-filter-select { max-width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+    .admin-bulk-bar .admin-filter-select, .admin-bulk-bar .admin-filter-btn { flex: 1 1 100%; width: 100%; }
+}
+
+/* Fix 14 (Dec 2026): when a table is wider than its box (phones), an empty-table message was centred on the
+   whole table and cut off. The message now stays in the visible part of the box. */
+.admin-empty-text { display: inline-block; max-width: 100%; white-space: normal; }
+@media (max-width: 760px) {
+    .admin-table td.empty-cell, .admin-table td.admin-empty { text-align: left; }
+    .admin-empty-text { position: sticky; left: 1rem; max-width: calc(100vw - 5rem); }
+}
+
+/* Fix 16 (Dec 2026): on phones the breadcrumb was cut to "Covr…". Phones now show just the page name. */
+.admin-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+    .admin-crumb__root { display: none; }
+    .admin-crumb__page { color: var(--ink); font-weight: 700; }
+}
+
+/* Fix 17 (Dec 2026): the dashboard's quick actions scrolled sideways with no scrollbar, so the third button looked
+   cut off. On phones the four buttons sit in a 2 × 2 grid. */
+@media (max-width: 600px) {
+    .admin-quick-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 14px 0 0; padding: 0; overflow: visible; }
+    .admin-quick-row button.quick-action-btn { width: 100%; min-width: 0; white-space: normal; text-align: left; }
+}
+
+/* Tables on phones (Dec 2026): IDs and names broke mid-way ("CLI-" / "00000011"). They stay on one line; the
+   table already scrolls sideways inside its box. */
+@media (max-width: 760px) {
+    .admin-table td > a.link-primary, .admin-table td > strong, .admin-table td.col-mono, .admin-table td.admin-nowrap { white-space: nowrap; }
+}
+
+/* Mobile: assign/stage selects in case-detail forms stay inside the panel */
+.admin-inline-form .admin-filter-select { max-width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+    .admin-inline-form .admin-filter-select { flex: 1 1 100%; width: 100%; }
+}
+/* Period pill ("‹ Previous · Next ›") never breaks; heading wraps it below the title instead */
+.admin-period { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 600px) {
+    .admin-section-heading { flex-wrap: wrap; align-items: flex-start; }
+}
+/* Very narrow phones: no room for the page name next to the header buttons — a 2-letter stub ("C.") helps no one */
+@media (max-width: 360px) { .admin-crumb { display: none; } }
