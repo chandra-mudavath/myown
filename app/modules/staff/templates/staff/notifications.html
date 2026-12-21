@@ -2,7 +2,9 @@
 {% from "client/_icons.html" import ci %}
 {% block title %}Notifications - {{ app_name }}{% endblock %}
 {% set active_nav = 'notifications' %}
-{% set kind_tone = {'filing': 'blue', 'upload': 'green', 'reupload': 'amber', 'reply': 'coral', 'review': 'blue', 'assigned': 'green'} %}
+{% set kind_tone = {'filing': 'blue', 'upload': 'green', 'reupload': 'amber', 'reply': 'coral', 'review': 'blue', 'draft': 'teal', 'assigned': 'green'} %}
+{#- A row's links go through Open, which marks the row read (Latest = new and not read, Dec 2026) -#}
+{% macro opened(e, to) %}/staff/notifications/open?{{ {'key': e.key, 'to': to} | urlencode }}{% endmacro %}
 
 {% block main %}
     <div class="staff-pagehead">
@@ -10,12 +12,17 @@
             <p class="eyebrow">Client activity</p>
             <h1>Notifications</h1>
         </div>
-        <p class="staff-pagehead__meta">
-            {% if new_count %}<strong class="notif-newcount">{{ new_count }} latest</strong>: new since your last visit or not assigned yet{% else %}You're all caught up{% endif %}
-        </p>
+        <div class="staff-pagehead__meta notif-readall">
+            {% if new_count %}
+            <span><strong class="notif-newcount">{{ new_count }} unread</strong>: they stay under Latest until you open them</span>
+            <form method="post" action="/staff/notifications/read-all">
+                <button type="submit" class="staff-btn staff-btn--ghost">Mark all as read</button>
+            </form>
+            {% else %}You're all caught up{% endif %}
+        </div>
     </div>
 
-    <section class="staff-panel staff-cases" aria-labelledby="notif-title" data-loading-region>
+    <section class="staff-panel staff-cases notif-panel" aria-labelledby="notif-title" data-loading-region>
         {#- Title left, search in the centre, filters on the right (client feedback, Nov 2026) -#}
         <div class="staff-cases-head notif-head">
             <div class="staff-cases-title">
@@ -30,10 +37,10 @@
             </label>
             <div class="notif-head__filters">
                 <div class="doc-filter" role="group" aria-label="Filter by activity" data-notif-filter>
-                    {#- Client feedback, Oct 2026: "New" is now "Latest", "Filings" is "Registered"; Re-uploads and Replies are
-                        hidden from the filters (those rows still show under All). Was:
-                        [('all', 'All'), ('new', 'New'), ('filing', 'Filings'), ('upload', 'Uploads'), ('reupload', 'Re-uploads'), ('reply', 'Replies')] -#}
-                    {% for key, label in [('all', 'All'), ('new', 'Latest'), ('filing', 'Registered'), ('upload', 'Uploads'), ('review', 'Drafts'), ('assigned', 'Assigned to me')] %}
+                    {#- Dec 2026: All = read and unread; Latest = unread; Registered = new filings; Uploads = uploads and
+                        re-uploads; Drafts = drafts sent to the client and the client's decisions; Assigned to me = cases
+                        given to you. Replies show under All only. (Oct 2026: "New" became "Latest", "Filings" "Registered".) -#}
+                    {% for key, label in [('all', 'All'), ('new', 'Latest'), ('filing', 'Registered'), ('upload', 'Uploads'), ('draft', 'Drafts'), ('assigned', 'Assigned to me')] %}
                     <button type="button" class="doc-filter__btn{% if loop.first %} is-active{% endif %}" data-filter="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
                         {{ label }} <span>{{ events | length if key == 'all' else new_count if key == 'new' else counts[key] }}</span>
                     </button>
@@ -62,21 +69,22 @@
                 </thead>
                 <tbody>
                     {% for e in events %}
-                    <tr data-notif-row data-kind="{{ e.kind }}" data-new="{{ 'yes' if e.is_new else 'no' }}" class="{{ 'is-new' if e.is_new else '' }}"
+                    <tr data-notif-row data-kind="{{ e.group }}" data-new="{{ 'yes' if e.is_new else 'no' }}" class="{{ 'is-new' if e.is_new else '' }}"
                         data-search="{{ [e.client_name, e.customer_no or '', e.email or '', e.label, e.detail or '', (e.assigned or []) | join(' ')] | join(' ') | lower }}">
                         <td class="col-sno">{{ loop.index }}</td>
-                        <td><a class="staff-cell-link" href="{{ '/staff/cases/' ~ (e.filing.case_number or e.filing_id) if e.filing_id else '/staff/clients/' ~ e.client_id }}" title="Open client information">{{ e.client_name }}</a></td>
-                        <td class="col-mono">{% if e.customer_no %}<a class="staff-cell-link is-mono" href="/staff/cases/{{ e.filing.case_number or e.filing_id }}">{{ e.customer_no }}</a>{% else %}—{% endif %}</td>
+                        {% set client_page = '/staff/cases/' ~ (e.filing.case_number or e.filing_id) if e.filing_id else '/staff/clients/' ~ e.client_id %}
+                        <td><a class="staff-cell-link" href="{{ opened(e, client_page) }}" title="Open client information">{{ e.client_name }}</a></td>
+                        <td class="col-mono">{{ e.customer_no or '—' }}</td>
                         <td class="col-email">{{ e.email }}</td>
                         {# <td><a class="staff-cell-link is-mono" href="/staff/cases/{{ e.filing.case_number or e.filing_id }}">{{ e.case_id }}</a></td> #}
                         <td><span class="staff-stage-pill tone-{{ kind_tone[e.kind] }}">{{ 'Registered' if e.kind == 'filing' else e.label }}</span></td>
                         <td class="notif-when">
-                            {% if e.is_new %}<span class="notif-dot" role="img" aria-label="Latest"></span>{% endif %}
+                            {% if e.is_new %}<span class="notif-dot" role="img" aria-label="Unread"></span>{% endif %}
                             <span class="staff-cell-muted">{{ e.time }}</span>
                         </td>
                         <td class="notif-detail" title="{{ e.detail }}">{{ e.detail }}</td>
                         <td class="notif-assigned">{% if e.assigned %}{{ e.assigned | join(', ') }}{% else %}<span class="staff-assign-hint">Not assigned</span>{% endif %}</td>
-                        <td class="col-actions"><a class="staff-row-action staff-row-action--primary" href="{{ e.href }}">Open</a></td>
+                        <td class="col-actions"><a class="staff-row-action staff-row-action--primary" href="{{ opened(e, e.href) }}">Open</a></td>
                     </tr>
                     {% else %}
                     <tr>

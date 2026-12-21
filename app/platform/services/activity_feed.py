@@ -1,9 +1,12 @@
 """Activity feeds for the staff and admin notification pages.
 
 client_activity() is what staff see: new filings, client uploads / re-uploads, client replies (also the
-message sent with a corrected file) and the client's decisions on drafts (approved / rejected).
+message sent with a corrected file), drafts the team sent for review and the client's decisions on them.
 Admin see the same plus stage moves and new accounts (internal_activity()). Each portal passes its
 own link builders, so the events point at that portal's pages.
+
+Every event has a "key" ("<source>:<id>") that NotificationRead rows point at, so each person's read / unread state
+survives (Dec 2026: "Latest" = new and not read), and "by" = the account that did it (your own actions are read).
 """
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -16,7 +19,7 @@ from app.platform.models.case_workflow import CaseStageHistory
 from app.platform.models.filing_document import DocumentComment, FilingDocument
 from app.platform.models.tax_filing import TaxFiling
 from app.platform.services.catalog import stage_labels
-from app.platform.services.document_review import account_names
+from app.platform.services.document_review import REVIEW_CATEGORY, account_names
 
 CaseLink = Callable[[TaxFiling], str]
 DocLink = Callable[[TaxFiling, str | None], str]
@@ -37,7 +40,7 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
     events: list[dict] = []
     for f in db.query(TaxFiling).order_by(TaxFiling.created_at.desc()).limit(limit).all():
         events.append({
-            "at": aware(f.created_at), "kind": "filing", "label": "New filing",
+            "at": aware(f.created_at), "kind": "filing", "label": "New filing", "key": f"filing:{f.id}", "by": None,
             "filing": f, "detail": f"Tax year {f.tax_year} · {f.filing_type.capitalize()} filing submitted",
             "href": case_link(f),
         })
@@ -52,7 +55,7 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
     for d, f in uploads:
         reupload = d.version > 1
         events.append({
-            "at": aware(d.uploaded_at), "kind": "reupload" if reupload else "upload",
+            "at": aware(d.uploaded_at), "kind": "reupload" if reupload else "upload", "key": f"doc:{d.id}", "by": None,
             "label": "Re-uploaded" if reupload else "Uploaded",
             "filing": f, "detail": f"{d.document_name} ({d.original_filename}){f' · v{d.version}' if reupload else ''}",
             "href": doc_link(f, d.id),
@@ -70,7 +73,7 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
     )
     for c, f in replies:
         events.append({
-            "at": aware(c.created_at), "kind": "reply", "label": "Replied",
+            "at": aware(c.created_at), "kind": "reply", "label": "Replied", "key": f"comment:{c.id}", "by": None,
             "filing": f, "detail": c.body,
             "href": doc_link(f, c.document_id),
         })
@@ -88,7 +91,25 @@ def _filing_events(db: Session, case_link: CaseLink, doc_link: DocLink, limit: i
         rejected = c.kind == "client_rejection"
         events.append({
             "at": aware(c.created_at), "kind": "review", "label": "Rejected draft" if rejected else "Approved draft",
+            "key": f"comment:{c.id}", "by": None,
             "filing": f, "detail": f"{name}: {c.body}" if rejected else f"{name} approved by the client",
+            "href": doc_link(f, None) + "#review-docs",
+        })
+    # Drafts the team sent to the client to approve or reject (Review Documents)
+    drafts = (
+        db.query(FilingDocument, TaxFiling)
+        .join(TaxFiling, TaxFiling.id == FilingDocument.filing_id)
+        .filter(FilingDocument.uploaded_by_type == "staff", FilingDocument.category == REVIEW_CATEGORY)
+        .order_by(FilingDocument.uploaded_at.desc())
+        .limit(limit)
+        .all()
+    )
+    names = account_names(db, {d.uploaded_by_id for d, _ in drafts})
+    for d, f in drafts:
+        by = names.get(d.uploaded_by_id, {}).get("name") or "the team"
+        events.append({
+            "at": aware(d.uploaded_at), "kind": "draft", "label": "Draft sent", "key": f"draft:{d.id}", "by": d.uploaded_by_id,
+            "filing": f, "detail": f"{d.document_name}{f' · v{d.version}' if d.version > 1 else ''} · sent by {by}",
             "href": doc_link(f, None) + "#review-docs",
         })
     return events
@@ -110,7 +131,7 @@ def _stage_events(db: Session, case_link: CaseLink, limit: int) -> list[dict]:
         frm = labels.get(h.from_stage_code, h.from_stage_code) if h.from_stage_code else None
         by = names.get(h.changed_by_account_id, {}).get("name") or "System"
         events.append({
-            "at": aware(h.created_at), "kind": "stage", "label": "Stage moved",
+            "at": aware(h.created_at), "kind": "stage", "label": "Stage moved", "key": f"stage:{h.id}", "by": h.changed_by_account_id,
             "filing": f, "detail": f"{frm} → {to} · by {by}" if frm else f"Moved to {to} · by {by}",
             "href": case_link(f),
         })
@@ -161,7 +182,7 @@ def internal_activity(db: Session, case_link: CaseLink, doc_link: DocLink, accou
     for a in accounts:
         kind = a.account_type.value.lower() if isinstance(a.account_type, AccountType) else str(a.account_type).lower()
         events.append({
-            "at": aware(a.created_at), "kind": "account", "label": f"New {kind} account",
+            "at": aware(a.created_at), "kind": "account", "label": f"New {kind} account", "key": f"account:{a.id}", "by": None,
             "filing": None, "detail": f"{names.get(a.id, {}).get('name') or a.email} · {a.email}",
             "href": account_link(a), "account_number": a.account_number,
         })

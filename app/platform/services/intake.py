@@ -209,7 +209,7 @@ QUESTIONS = [
 
 
 def notes_summary(data: dict) -> dict:
-    """{"answers": [{"label", "answer", "details": ["field: value", …]}], "income_notes", "expenses_notes"}."""
+    """{"answers": [{"key", "label", "answer", "details": ["field: value", …]}], "income_notes", "expenses_notes"}."""
     rows = []
     for key, label in QUESTIONS:
         answer = data.get(key)
@@ -222,7 +222,7 @@ def notes_summary(data: dict) -> dict:
             values = [v for v in (value if isinstance(value, list) else [value]) if v]
             if values:
                 details.append(f"{field[len(key) + 1:].replace('_', ' ').capitalize()}: {', '.join(values)}")
-        rows.append({"label": label, "answer": answer, "details": details})
+        rows.append({"key": key, "label": label, "answer": answer, "details": details})  # key: the sheet (inc_ / exp_)
     return {"answers": rows, "income_notes": data.get("income_notes", ""), "expenses_notes": data.get("expenses_notes", "")}
 
 

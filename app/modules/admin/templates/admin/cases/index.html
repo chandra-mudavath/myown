@@ -103,7 +103,7 @@
                                 {{ f.client_name }}
                             </a>
                         </td>
-                        <td class="col-mono">{{ f.customer_no or '—' }}</td>
+                        <td class="col-mono">{{ f.customer_no or '—' }}</td>{#- plain text, no link (user, Dec 2026) -#}
                         <td class="col-email">{{ f.email or '—' }}</td>
                         <td class="admin-nowrap">{{ f.phone or '—' }}</td>
                         <td>{{ f.tax_year }}</td>

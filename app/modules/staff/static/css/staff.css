@@ -1094,10 +1094,16 @@ html[data-theme="dark"] .staff-clientnav__btn.is-active { color: #93c5fd; }  /* 
 .case-pipeline__link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* Notifications header: title | search (centre) | filters (right) (client feedback, Nov 2026) */
-.notif-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 380px) minmax(0, 1fr); align-items: center; }
-.notif-head__search { width: 100%; justify-self: center; }
+/* Title and filters take the width they need; the search fills the middle. Equal side columns let the six filter
+   buttons spill left over the search on ~1366px screens (Dec 2026). The panel's own width decides when the search
+   moves to its own row (not the screen's: the sidebar open or closed changes the room). */
+.notif-panel { container-type: inline-size; }
+.notif-readall { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; justify-content: flex-end; }
+.notif-readall form { margin: 0; }
+.notif-head { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; }
+.notif-head__search { width: 100%; max-width: 380px; justify-self: center; }
 .notif-head__filters { display: flex; justify-content: flex-end; min-width: 0; }
-@media (max-width: 1100px) {
+@container (max-width: 1040px) {
     .notif-head { grid-template-columns: minmax(0, 1fr) auto; }
     .notif-head__search { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; }
 }
@@ -1153,3 +1159,31 @@ html[data-theme="dark"] .staff-brand .portal-mark { background: #fff; border-rad
 @media (max-width: 760px) {
     .staff-table td > a.client-link, .staff-table td > a.staff-cell-link, .staff-table td.col-mono { white-space: nowrap; }
 }
+
+/* Case page tab view (client feedback, Dec 2026): small title, the sidebar tab's parts as underlined horizontal tabs
+   (as on the client's Personal Info page), one read-only part at a time. Staff styles only: client.css is untouched. */
+.case-tabhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin: 14px 0 16px; }
+.case-tabhead__eyebrow { margin: 0 0 4px; color: var(--brand); font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.case-tabhead__name { margin: 0; color: var(--ink); font: 700 clamp(1.35rem, 2.2vw, 1.7rem) var(--font-heading); line-height: 1.2; }
+.case-tabhead__meta { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.case-tabhead__meta .is-mono { font-family: var(--font-mono); font-size: .8rem; color: var(--ink); }
+.case-tabhead__stage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.case-tabhead__stage-label { color: var(--muted); font-size: .68rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.case-tabhead__step { color: var(--muted); font-size: .75rem; }
+
+.case-subtabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 -6px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.case-subtabs::-webkit-scrollbar { display: none; }
+.case-subtabs[hidden] { display: none; }
+.case-subtab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color .15s, background .15s; }
+.case-subtab:hover { color: var(--ink); background: var(--staff-side-hover, rgba(37, 99, 235, .06)); }
+.case-subtab:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.case-subtab.is-active { color: var(--brand); box-shadow: inset 0 -2px 0 var(--brand); }
+.case-subtab__num { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(148, 163, 184, .2); color: var(--muted); font-size: .7rem; }
+.case-subtab.is-active .case-subtab__num { background: var(--brand); color: #fff; }
+@media (max-width: 640px) {
+    .case-tabhead__stage { align-items: flex-start; }
+}
+.case-notes__free { white-space: pre-line; }
+.tax-sum-edit { margin-top: 14px; }
+.tax-sum-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+[data-summary-view][hidden], [data-summary-form][hidden] { display: none; }

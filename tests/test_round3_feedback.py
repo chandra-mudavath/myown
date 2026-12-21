@@ -105,12 +105,23 @@ def test_staff_client_view_has_the_client_tabs_update_stage_and_comments(env):
     # Opening a case by its id moves to the readable address (client feedback, Nov 2026)
     moved = staff.get(f"/staff/cases/{env['filing_id']}?x=1", follow_redirects=False)
     assert moved.status_code == 302 and moved.headers["location"] == f"/staff/cases/{number}?x=1"
-    assert "data-case-tabs" in page and 'data-tab="personal"' in page and "case-pipeline__link" in page
+    assert "data-case-tabs" in page and 'data-tab="personal"' in page
     assert 'class="case-checklist"' not in page
     assert "data-move-stage" in nav and page.count("data-stage-dialog") == 1
-    # Case header: name, email, phone; no client number chip; payments section
-    header = page.split('class="case-file"')[1].split("</header>")[0]
-    assert "mailto:client@x.test" in header and "staff-id-chip" not in header
+    # Tab view (client feedback, Dec 2026): a small title and horizontal tabs; the big case header, the stage tracker
+    # and the case cards are gone; every part has its horizontal tab's name
+    head = page.split('class="case-tabhead"')[1].split("</header>")[0]
+    assert "data-case-tabtitle" in head and "Current stage" in head and "data-move-stage" not in head
+    assert "data-case-subtabs" in page
+    for gone in ('class="case-file"', "case-pipeline__link", 'class="case-aside"'):
+        assert gone not in page, gone
+    # The parts mirror the client's own tabs (Dec 2026); the old New filing form's sections are not shown
+    for label in ("Taxpayer details", "Address &amp; contact", "Type of return", "Marital status", "Dependents",
+                  "Income sheet", "Expenses sheet", "Documents needed", "Bank details", "Estimated tax summary", "Payments",
+                  "Refund status", "Filer information", "Owned separately", "Owned jointly", "E-file authorization"):
+        assert f'data-label="{label}"' in page, label
+    for gone in ("Filing details", "Income sources", "Previous tax info", "Special situations"):
+        assert f'data-label="{gone}"' not in page, gone
     assert 'id="sec-payments"' in page and 'id="sec-refund"' in page and "$150.00 due" in page
 
 

@@ -107,7 +107,7 @@
                     <td class="col-sno">{{ c.sno }}</td>
                     <td class="staff-cell-strong"><a class="staff-cell-link" href="/staff/cases/{{ c.ref }}" title="Open {{ c.client_name }} · {{ c.case_id }}">{{ c.client_name }}</a></td>
                     {#- Customer no opens the client's information with the client sidebar (client feedback, Oct 2026) #}
-                    <td class="col-mono">{{ c.customer_no or c.case_id }}</td>{# was a link to the case; the client name opens it (client feedback, Nov 2026) #}
+                    <td class="col-mono">{{ c.customer_no or c.case_id }}</td>{#- plain text, no link (user, Dec 2026) -#}
                     {# <td><a class="staff-cell-link is-mono" href="/staff/cases/{{ c.id }}">{{ c.case_id }}</a></td> #}
                     <td class="col-email">{{ c.email }}</td>
                     <td class="col-nowrap">{{ c.phone or '—' }}</td>

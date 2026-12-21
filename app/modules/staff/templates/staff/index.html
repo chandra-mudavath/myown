@@ -84,7 +84,7 @@
                         <td class="col-sno">{{ c.sno }}</td>
                         {#- Client name opens the same page as Customer no: the client's information with the client sidebar (client feedback, Nov 2026) -#}
                         <td><a class="staff-cell-link" href="{{ '/staff/cases/' ~ c.filing_ref if c.filing_id else '/staff/clients/' ~ c.id }}" title="Open client information">{{ c.name }}</a></td>
-                        <td class="col-mono">{{ c.customer_no }}</td>{# was a link to the case; the client name opens it (client feedback, Nov 2026) #}
+                        <td class="col-mono">{{ c.customer_no or '—' }}</td>{#- plain text, no link (user, Dec 2026) -#}
                         <td class="col-email">{{ c.email or '—' }}</td>
                         <td>{{ c.phone or '—' }}</td>
                         <td>{{ c.tax_year or '—' }}</td>

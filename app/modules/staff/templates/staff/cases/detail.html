@@ -35,6 +35,28 @@
     {% set status = {} %}
     {% for s in case.sections %}{% set _ = status.update({s.number: s.status}) %}{% endfor %}
 
+    {#- Tab view (client feedback, Dec 2026): a sidebar client tab shows a small title, its parts as horizontal tabs
+        (as on the client's own Personal Info page) and one part at a time, read-only. The big case header, the
+        20-stage tracker and the right-hand case cards are switched off; set show_case_overview to bring them back.
+        The stage moves with Update stage in the sidebar. -#}
+    {% set show_case_overview = false %}
+    <header class="case-tabhead" data-case-tabhead>
+        <div class="case-tabhead__who">
+            <p class="case-tabhead__eyebrow" data-case-tabtitle>Personal Info</p>
+            <h1 class="case-tabhead__name">{{ case.client_name }}</h1>
+            <p class="case-tabhead__meta">
+                {% if case.client_number %}<span class="is-mono">{{ case.client_number }}</span> · {% endif %}<span class="is-mono">{{ case.case_id }}</span>
+                · Tax year {{ case.tax_year }}{% if case.filing_type %} · {{ case.filing_type }}{% endif %}
+            </p>
+        </div>
+        <div class="case-tabhead__stage">
+            <span class="case-tabhead__stage-label">Current stage</span>
+            <span class="staff-stage-pill tone-{{ case.stage_tone }}">{{ case.stage }}</span>
+            {% if case.stage_number %}<span class="case-tabhead__step">Step {{ case.stage_number }} of {{ case.stage_total }}</span>{% endif %}
+        </div>
+    </header>
+
+    {% if show_case_overview %}
     {# ── Case file header ── #}
     <header class="case-file">
         <div class="case-file__main">
@@ -102,31 +124,102 @@
             {% endfor %}
         </ol>
     </nav>
+    {% endif %}
 
     <div class="case-layout" data-case-tabs>
+        {#- The parts of the open sidebar tab, as horizontal tabs; staff-page.js fills them from data-label -#}
+        <div class="case-subtabs" role="tablist" aria-label="Parts of this tab" data-case-subtabs hidden></div>
         {# ── Left: intake checklist + section cards ── #}
         <div class="case-main">
             {#- The row of section links (Basic Information … Documents) was here; the sidebar tabs and the stage tracker
                 open each part instead (client feedback, Nov 2026) -#}
 
-            <section class="case-section" id="sec-01" data-tab="personal">
+            {#- Personal Info, part by part as the client fills it in their portal (client feedback, Dec 2026):
+                Taxpayer details | Address & contact | Type of return | Marital status | Dependents -#}
+            {% set pf = dict(profile_facts or []) %}
+            <section class="case-section" id="sec-taxpayer" data-tab="personal" data-label="Taxpayer details" role="tabpanel">
+                {{ section_head(ci("user", "ci ci--sm"), "Taxpayer details", 'complete' if pf.get('SSN') and pf.get('First name') and pf.get('Last name') and pf.get('Gender') and pf.get('Date of birth') and pf.get('Occupation') else 'in_progress' if pf.get('First name') else 'not_started') }}
+                {% if profile_facts %}{{ facts(profile_facts) }}{% else %}<p class="case-none">No client profile found for this filing.</p>{% endif %}
+            </section>
+
+            {% set af = dict(address_facts or []) %}
+            <section class="case-section" id="sec-address" data-tab="personal" data-label="Address &amp; contact" role="tabpanel">
+                {{ section_head(ci("dashboard", "ci ci--sm"), "Address & contact", 'complete' if af.get('Street address') and af.get('City') and af.get('ZIP / PIN code') and af.get('Country') else 'in_progress' if af.get('Street address') or af.get('Phone number') else 'not_started') }}
+                {% if address_facts %}{{ facts(address_facts) }}{% else %}<p class="case-none">No client profile found for this filing.</p>{% endif %}
+            </section>
+
+            {#- Personal Info → Type of return: visa & residency (saved per tax year) -#}
+            <section class="case-section" id="sec-residency" data-tab="personal" data-label="Type of return" role="tabpanel">
+                {{ section_head(ci("globe", "ci ci--sm"), "Type of return", 'complete' if residency else 'not_started') }}
+                {% if residency %}
+                {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
+                          ("Current visa", residency.visa_type_other or residency.visa_type),
+                      ("Current visa dates", (residency.visa_from ~ ' to ' ~ residency.visa_to) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
+                      ("First entry into the US", residency.first_entry),
+                          ("183+ days in the US", residency.days_183 | capitalize)]) }}
+                {% if residency.earlier_visas %}
+                <ul class="case-answers">
+                    {% for v in residency.earlier_visas %}
+                    <li><span>Earlier visa {{ loop.index }}: {{ v.other or v.type }}<small class="case-notes__detail">{% if v["from"] or v["to"] %}{{ v["from"] or '?' }} to {{ v["to"] or '?' }}{% else %}Dates not given{% endif %}</small></span></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% else %}
+                <p class="case-none">The client hasn't saved visa &amp; residency details for {{ case.tax_year }} yet.</p>
+                {% endif %}
+            </section>
+
+            {#- Personal Info → Marital status (saved per tax year); the spouse's SSN / ITIN only ever masked -#}
+            <section class="case-section" id="sec-marital" data-tab="personal" data-label="Marital status" role="tabpanel">
+                {{ section_head(ci("user", "ci ci--sm"), "Marital status", 'complete' if marital and marital.saved else 'in_progress' if marital else 'not_started') }}
+                {% if marital %}
+                {{ facts([("Married (as of Dec 31, " ~ case.tax_year ~ ")", marital.married | capitalize if marital.married else '')]) }}
+                {% if marital.married == 'yes' %}
+                <h3 class="case-subhead">Spouse details</h3>
+                {{ facts(marital.facts) }}
+                {% endif %}
+                {% if not marital.saved %}<p class="staff-cell-muted" style="margin:8px 0 0;">From the filing: the client hasn't saved Marital status for {{ case.tax_year }} yet.</p>{% endif %}
+                {% else %}
+                <p class="case-none">The client hasn't saved Marital status for {{ case.tax_year }} yet.</p>
+                {% endif %}
+            </section>
+
+            {#- Personal Info → Dependents (saved per tax year) -#}
+            <section class="case-section" id="sec-dependents" data-tab="personal" data-label="Dependents" role="tabpanel">
+                {{ section_head(ci("users", "ci ci--sm"), "Dependents", 'complete' if dependents is not none else 'not_started') }}
+                {% if dependents %}
+                <ul class="case-answers">
+                    {% for d in dependents %}
+                    <li><span>{{ d.first_name }} {{ d.last_name }}<small class="case-notes__detail">{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · ID: {{ (d.id_type | upper ~ (' ' ~ d.id_masked if d.id_masked else '')) if d.id_type != 'applying' else 'Applying' }}{% if d.months %} · {{ d.months }} months with the client{% endif %}</small></span></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="case-none">No dependents added.</p>
+                {% endif %}
+            </section>
+
+            {#- The sections below came from the old New filing form, switched off since Oct 2026 (clients fill Personal
+                Info and Tax Notes instead), so they were empty for new clients. Hidden, not deleted (Dec 2026). -#}
+            {% set show_old_intake = false %}
+            {% if show_old_intake %}
+            <section class="case-section" id="sec-01" data-tab="personal" data-label="Taxpayer" role="tabpanel">
                 {{ section_head("01", "Taxpayer", status["01"]) }}
                 {{ facts(case.taxpayer) }}
             </section>
 
-            <section class="case-section" id="sec-02" data-tab="personal">
+            <section class="case-section" id="sec-02" data-tab="personal" data-label="Filing details" role="tabpanel">
                 {{ section_head("02", "Filing details", status["02"]) }}
                 {{ facts(case.filing_details) }}
             </section>
 
-            <section class="case-section" id="sec-03" data-tab="personal">
+            <section class="case-section" id="sec-03" data-tab="personal" data-label="Spouse" role="tabpanel">
                 {{ section_head("03", "Spouse", status["03"]) }}
                 {% if case.married %}{{ facts(case.spouse) }}
                 {% if spouse_id %}{{ facts([("SSN / ITIN", 'Applying' if spouse_id.type == 'applying' else (spouse_id.type | upper) ~ ' ' ~ spouse_id.masked)]) }}{% endif %}
                 {% else %}<p class="case-none">Not needed for this filing status.</p>{% endif %}
             </section>
 
-            <section class="case-section" id="sec-04" data-tab="personal">
+            <section class="case-section" id="sec-04" data-tab="personal" data-label="Dependents" role="tabpanel">
                 {{ section_head("04", "Dependents", status["04"]) }}
                 {% if case.dependents %}
                 <ul class="case-people">
@@ -142,17 +235,17 @@
                 {% endif %}
             </section>
 
-            <section class="case-section" id="sec-05" data-tab="notes">
+            <section class="case-section" id="sec-05" data-tab="notes" data-label="Income sources" role="tabpanel">
                 {{ section_head("05", "Income sources", status["05"]) }}
                 {{ chips(case.income, "No income sources selected.") }}
             </section>
 
-            <section class="case-section" id="sec-06" data-tab="notes">
+            <section class="case-section" id="sec-06" data-tab="notes" data-label="Deductions &amp; credits" role="tabpanel">
                 {{ section_head("06", "Deductions & credits", status["06"]) }}
                 {{ chips(case.deductions, "No deductions or credits selected.") }}
             </section>
 
-            <section class="case-section" id="sec-07" data-tab="notes">
+            <section class="case-section" id="sec-07" data-tab="notes" data-label="Previous tax info" role="tabpanel">
                 {{ section_head("07", "Previous tax information", status["07"]) }}
                 <ul class="case-answers">
                     {% for label, answer in case.previous %}
@@ -164,12 +257,12 @@
                 </ul>
             </section>
 
-            <section class="case-section" id="sec-08" data-tab="notes">
+            <section class="case-section" id="sec-08" data-tab="notes" data-label="Special situations" role="tabpanel">
                 {{ section_head("08", "Special situations", status["08"]) }}
                 {{ chips(case.situations, "No special situations reported.") }}
             </section>
 
-            <section class="case-section" id="sec-docs" data-tab="notes">
+            <section class="case-section" id="sec-docs" data-tab="notes" data-label="Documents" role="tabpanel">
                 {{ section_head("09", "Documents", 'complete' if case.documents else 'not_started') }}
                 {% if case.documents %}
                 <ul class="case-docs">
@@ -191,30 +284,46 @@
                 <a class="staff-btn staff-btn--ghost case-docs__open" href="/staff/cases/{{ case.ref }}/documents">{{ ci("folder", "ci ci--sm") }} Open document review</a>
             </section>
 
-            {#- What the client saved on Tax Notes, and the documents those answers call for (client feedback, Oct 2026) -#}
-            <section class="case-section" id="sec-notes" data-tab="notes">
-                {{ section_head("10", "Tax notes", 'complete' if tax_notes_row and tax_notes_row.submitted_at else 'in_progress' if tax_notes_row else 'not_started') }}
-                {% if tax_notes %}
-                <p class="staff-cell-muted" style="margin:0 0 10px;">{{ 'Submitted' if tax_notes_row.submitted_at else 'Saved (Expenses sheet not submitted yet)' }} · last saved {{ tax_notes_row.updated_at.strftime('%b %d, %Y · %H:%M') }}</p>
+            {% endif %}
+
+            {#- Tax Notes as the client fills it (client feedback, Dec 2026): Income sheet | Expenses sheet, then the
+                documents those answers call for -#}
+            {% set note_rows = tax_notes.answers if tax_notes else [] %}
+            {% for sheet, prefix, title, icon, notes_key in [("income", "inc_", "Income sheet", "notes", "income_notes"), ("expenses", "exp_", "Expenses sheet", "calculator", "expenses_notes")] %}
+            {% set rows = [] %}{% for a in note_rows if (a.key or "").startswith(prefix) %}{% set _ = rows.append(a) %}{% endfor %}
+            <section class="case-section" id="sec-{{ sheet }}" data-tab="notes" data-label="{{ title }}" role="tabpanel">
+                {{ section_head(ci(icon, "ci ci--sm"), title, 'complete' if (sheet == 'income' and rows) or (sheet == 'expenses' and tax_notes_row and tax_notes_row.submitted_at) else 'in_progress' if rows else 'not_started') }}
+                {% if rows or (tax_notes and tax_notes[notes_key]) %}
+                {% if loop.first %}<p class="staff-cell-muted" style="margin:0 0 10px;">{{ 'Submitted' if tax_notes_row.submitted_at else 'Saved (Expenses sheet not submitted yet)' }} · last saved {{ tax_notes_row.updated_at.strftime('%b %d, %Y · %H:%M') }}</p>{% endif %}
                 <ul class="case-answers case-notes">
-                    {% for a in tax_notes.answers %}
+                    {% for a in rows %}
                     <li class="{{ 'is-yes' if a.answer == 'yes' else '' }}">
                         <span>{{ a.label }}{% for d in a.details %}<small class="case-notes__detail">{{ d }}</small>{% endfor %}</span>
                         <strong>{{ a.answer | capitalize }}</strong>
                     </li>
                     {% endfor %}
                 </ul>
-                {% if tax_notes.income_notes %}<p class="ref-note"><strong>Income notes:</strong> {{ tax_notes.income_notes }}</p>{% endif %}
-                {% if tax_notes.expenses_notes %}<p class="ref-note"><strong>Expenses notes:</strong> {{ tax_notes.expenses_notes }}</p>{% endif %}
-                <h3 class="case-subhead">Documents these answers need</h3>
+                <h3 class="case-subhead">Any other information</h3>
+                {% if tax_notes[notes_key] %}<p class="ref-note case-notes__free">{{ tax_notes[notes_key] }}</p>{% else %}<p class="case-none">Nothing added.</p>{% endif %}
+                {% else %}
+                <p class="case-none">The client hasn't saved the {{ title }} for {{ case.tax_year }} yet.</p>
+                {% endif %}
+            </section>
+            {% endfor %}
+
+            <section class="case-section" id="sec-notes" data-tab="notes" data-label="Documents needed" role="tabpanel">
+                {{ section_head(ci("folder", "ci ci--sm"), "Documents needed", 'complete' if tax_notes_row and tax_notes_row.submitted_at else 'in_progress' if tax_notes_row else 'not_started') }}
+                {% if tax_notes %}
+                <p class="staff-cell-muted" style="margin:0 0 10px;">The documents the client's Tax Notes answers call for.</p>
                 {{ need_list(checklist) }}
                 {% else %}
                 <p class="case-none">The client hasn't saved Tax Notes for {{ case.tax_year }} yet.</p>
                 {% endif %}
             </section>
 
+
             {#- Refund bank details the client saved on Bank Details -#}
-            <section class="case-section" id="sec-bank" data-tab="bank">
+            <section class="case-section" id="sec-bank" data-tab="bank" data-label="Bank details" role="tabpanel">
                 {{ section_head("11", "Bank details", 'complete' if bank else 'not_started') }}
                 {% if bank %}
                 {% if bank.refund_method == 'check' %}
@@ -232,13 +341,34 @@
 
             {#- Estimated Tax Summary (client feedback, Nov 2026): a Preparer, Reviewer or Manager enters it here and the
                 client sees it on Tax Summary. A due is a negative amount; Benefits = after - before. -#}
-            <section class="case-section" id="sec-tax-summary" data-tab="summary">
+            {#- Read-only as the client sees it; a Preparer, Reviewer or Manager on the case presses Edit to change it
+                (client feedback, Dec 2026). The form was always open above the table. -#}
+            <section class="case-section" id="sec-tax-summary" data-tab="summary" data-label="Estimated tax summary" role="tabpanel">
                 {{ section_head(ci("calculator", "ci ci--sm"), "Estimated tax summary", 'complete' if tax_summary else 'not_started') }}
                 {% if summary_error %}<div class="alert alert--error" role="alert">{{ summary_error }}</div>{% endif %}
                 {% if summary_saved %}<div class="alert alert--success" role="status">{{ summary_saved }}</div>{% endif %}
+                <div data-summary-view{% if summary_error %} hidden{% endif %}>
+                {% if tax_summary %}
+                <div class="staff-table-scroll">
+                    <table class="staff-table">
+                        <thead><tr><th>Refund/(Due)</th><th>Before planning</th><th>After planning</th><th>Benefits</th></tr></thead>
+                        <tbody>
+                            {% for r in tax_summary.rows %}<tr><td>{{ r.label }}</td><td>{{ r.before | signed_money }}</td><td>{{ r.after | signed_money }}</td><td>{{ r.benefit | signed_money }}</td></tr>{% endfor %}
+                            <tr><td><strong>Total</strong></td><td><strong>{{ tax_summary.total.before | signed_money }}</strong></td><td><strong>{{ tax_summary.total.after | signed_money }}</strong></td><td><strong>{{ tax_summary.total.benefit | signed_money }}</strong></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="staff-cell-muted" style="margin:8px 0 0;">Last updated {{ tax_summary.updated_at.strftime('%b %d, %Y') }}.</p>
+                {% else %}
+                <p class="case-none">Not entered yet.{% if not can_edit_summary %} A Preparer, Reviewer or Manager on the case can add it.{% endif %}</p>
+                {% endif %}
+                {% if can_edit_summary %}
+                <button class="staff-btn staff-btn--primary tax-sum-edit" type="button" data-summary-edit>{{ ci("edit", "ci ci--sm") }} {{ 'Edit' if tax_summary else 'Add tax summary' }}</button>
+                {% endif %}
+                </div>
                 {% if can_edit_summary %}
                 {% set saved_rows = tax_summary.raw if tax_summary else [] %}
-                <form method="post" action="/staff/cases/{{ case.id }}/tax-summary" class="tax-sum-form">
+                <form method="post" action="/staff/cases/{{ case.id }}/tax-summary" class="tax-sum-form" data-summary-form{% if not summary_error %} hidden{% endif %}>
                     <p class="staff-cell-muted" style="margin:0 0 10px;">Refund / (due) in USD. Type a due as a negative number, e.g. <code>-184</code> or <code>(184)</code>. Benefits are worked out for you.</p>
                     <div class="staff-table-scroll">
                         <table class="staff-table tax-sum-table">
@@ -258,29 +388,17 @@
                         </table>
                     </div>
                     <p class="staff-cell-muted" style="margin:8px 0 12px;">Leave a state row empty to skip it. Need more states? Save, and new empty rows appear (up to 6 states).</p>
-                    <button class="staff-btn staff-btn--primary" type="submit">Save tax summary</button>
+                    <div class="tax-sum-actions">
+                        <button class="staff-btn staff-btn--ghost" type="button" data-summary-cancel>Cancel</button>
+                        <button class="staff-btn staff-btn--primary" type="submit">Save tax summary</button>
+                    </div>
                 </form>
-                {% endif %}
-                {% if tax_summary %}
-                <h3 class="case-subhead">What the client sees</h3>
-                <div class="staff-table-scroll">
-                    <table class="staff-table">
-                        <thead><tr><th>Refund/(Due)</th><th>Before planning</th><th>After planning</th><th>Benefits</th></tr></thead>
-                        <tbody>
-                            {% for r in tax_summary.rows %}<tr><td>{{ r.label }}</td><td>{{ r.before | signed_money }}</td><td>{{ r.after | signed_money }}</td><td>{{ r.benefit | signed_money }}</td></tr>{% endfor %}
-                            <tr><td><strong>Total</strong></td><td><strong>{{ tax_summary.total.before | signed_money }}</strong></td><td><strong>{{ tax_summary.total.after | signed_money }}</strong></td><td><strong>{{ tax_summary.total.benefit | signed_money }}</strong></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p class="staff-cell-muted" style="margin:8px 0 0;">Last updated {{ tax_summary.updated_at.strftime('%b %d, %Y') }}.</p>
-                {% elif not can_edit_summary %}
-                <p class="case-none">Not entered yet. A Preparer, Reviewer or Manager can add it.</p>
                 {% endif %}
             </section>
 
             {#- Tax Summary and Make Payment, as the client sees them (client feedback, Nov 2026) -#}
             {% set bill = billing or {} %}
-            <section class="case-section" id="sec-payments" data-tab="summary payment">
+            <section class="case-section" id="sec-payments" data-tab="summary payment" data-label="Payments" role="tabpanel">
                 {{ section_head(ci("card", "ci ci--sm"), "Tax summary & payments", 'complete' if bill.payments else 'not_started') }}
                 <dl class="staff-detail-list">
                     <div><dt>Open invoices</dt><dd>{% if bill.open_invoices %}{% for r in bill.open_invoices %}{{ r.invoice.invoice_number }} · ${{ '{:,.2f}'.format(r.balance) }} due{% if not loop.last %}<br />{% endif %}{% endfor %}{% else %}<span class="staff-cell-muted">None</span>{% endif %}</dd></div>
@@ -312,7 +430,7 @@
             </section>
 
             {#- Refund Status, as the client sees it: how the refund comes, and the IRS tracker -#}
-            <section class="case-section" id="sec-refund" data-tab="refund">
+            <section class="case-section" id="sec-refund" data-tab="refund" data-label="Refund status" role="tabpanel">
                 {{ section_head(ci("refund", "ci ci--sm"), "Refund status", 'complete' if bank else 'not_started') }}
                 {% if bank %}
                 <p class="case-none">Refund by <strong>{{ 'paper check' if bank.refund_method == 'check' else 'direct deposit' }}</strong>{% if bank.refund_method != 'check' and bank.bank_name %} to {{ bank.bank_name }} ({{ bank.account_masked }}){% endif %}.</p>
@@ -322,52 +440,29 @@
                 <p class="case-none">Status after e-filing: <a href="https://www.irs.gov/wheres-my-refund" target="_blank" rel="noopener">IRS Where's My Refund?</a></p>
             </section>
 
-            {#- Personal Info → Visa & residency and Dependents (saved per tax year) -#}
-            <section class="case-section" id="sec-residency" data-tab="personal">
-                {{ section_head("12", "Residency & dependents", 'complete' if residency else 'not_started') }}
-                {% if residency %}
-                {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
-                          ("Current visa", residency.visa_type_other or residency.visa_type),
-                      ("Current visa dates", (residency.visa_from ~ ' to ' ~ residency.visa_to) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
-                      ("First entry into the US", residency.first_entry),
-                          ("183+ days in the US", residency.days_183 | capitalize)]) }}
-                {% if residency.earlier_visas %}
-                <ul class="case-answers">
-                    {% for v in residency.earlier_visas %}
-                    <li><span>Earlier visa {{ loop.index }}: {{ v.other or v.type }}<small class="case-notes__detail">{% if v["from"] or v["to"] %}{{ v["from"] or '?' }} to {{ v["to"] or '?' }}{% else %}Dates not given{% endif %}</small></span></li>
-                    {% endfor %}
-                </ul>
-                {% endif %}
-                {% else %}
-                <p class="case-none">The client hasn't saved visa &amp; residency details for {{ case.tax_year }} yet.</p>
-                {% endif %}
-                <h3 class="case-subhead">Dependents</h3>
-                {% if dependents %}
-                <ul class="case-answers">
-                    {% for d in dependents %}
-                    <li><span>{{ d.first_name }} {{ d.last_name }}<small class="case-notes__detail">{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · ID: {{ (d.id_type | upper ~ (' ' ~ d.id_masked if d.id_masked else '')) if d.id_type != 'applying' else 'Applying' }}{% if d.months %} · {{ d.months }} months with the client{% endif %}</small></span></li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="case-none">No dependents added.</p>
-                {% endif %}
-            </section>
-
-            {#- FBAR (FinCEN 114): account numbers and TINs masked -#}
-            <section class="case-section" id="sec-fbar" data-tab="fbar">
-                {{ section_head("13", "FBAR", 'complete' if fbar_row and fbar_row.submitted_at else 'in_progress' if fbar_row else 'not_started') }}
+            {#- FBAR (FinCEN 114) as the client fills it (Dec 2026): Filer information | Owned separately | Owned jointly.
+                Account numbers and TINs masked. -#}
+            {% set fl = fbar.filer if fbar else {} %}
+            <section class="case-section" id="sec-fbar" data-tab="fbar" data-label="Filer information" role="tabpanel">
+                {{ section_head(ci("user", "ci ci--sm"), "Filer information", 'complete' if fbar_row and fbar_row.submitted_at else 'in_progress' if fl.get('first_name') else 'not_started') }}
                 {% if fbar %}
-                {% set fl = fbar.filer %}
                 <p class="staff-cell-muted" style="margin:0 0 10px;">{{ 'Submitted ' ~ fbar_row.submitted_at.strftime('%b %d, %Y') if fbar_row.submitted_at else 'Saved, not submitted yet' }} · last saved {{ fbar_row.updated_at.strftime('%b %d, %Y · %H:%M') }}</p>
+                {% endif %}
                 {% if fl.get('first_name') %}
                 {{ facts([("Filer", (fl.first_name ~ ' ' ~ (fl.middle_name or '') ~ ' ' ~ fl.last_name) | replace('  ', ' ')), ("Type of filer", fl.filer_type),
                           ("US taxpayer ID", fl.tin_masked if fl.has_tin == 'yes' else 'None'),
                           ("Foreign ID", ((fl.fid_type | capitalize) ~ ' ' ~ fl.fid_number ~ (' (' ~ fl.fid_country ~ ')' if fl.fid_country else '')) if fl.fid_number else ''),
                           ("Date of birth", fl.dob), ("Address", [fl.address, fl.city, fl.state, fl.zip, fl.country] | select | join(', ')),
                           ("25 or more accounts", fl.many_accounts | capitalize)]) }}
+                {% else %}
+                <p class="case-none">The client hasn't filled in FBAR details for {{ case.tax_year }}.</p>
                 {% endif %}
-                {% for title, items, said_none in [("Owned separately", fbar.separate, fbar.no_separate), ("Owned jointly", fbar.joint, fbar.no_joint)] %}
-                <h3 class="case-subhead">{{ title }}</h3>
+            </section>
+
+            {% for key, title, items, said_none in [("separate", "Owned separately", fbar.separate if fbar else [], fbar.no_separate if fbar else false),
+                                                    ("joint", "Owned jointly", fbar.joint if fbar else [], fbar.no_joint if fbar else false)] %}
+            <section class="case-section" id="sec-fbar-{{ key }}" data-tab="fbar" data-label="{{ title }}" role="tabpanel">
+                {{ section_head(ci("bank", "ci ci--sm"), title, 'complete' if items or said_none else 'not_started') }}
                 {% if items %}
                 <ul class="case-answers">
                     {% for a in items %}
@@ -375,16 +470,13 @@
                     {% endfor %}
                 </ul>
                 {% else %}
-                <p class="case-none">{{ 'The client said they have none.' if said_none else 'None added.' }}</p>
-                {% endif %}
-                {% endfor %}
-                {% else %}
-                <p class="case-none">The client hasn't filled in FBAR details for {{ case.tax_year }}.</p>
+                <p class="case-none">{{ 'The client said they have none.' if said_none else ('None added.' if fbar else "The client hasn't filled in FBAR details for " ~ case.tax_year ~ ".") }}</p>
                 {% endif %}
             </section>
+            {% endfor %}
 
             {#- E-File Authorization (Form 8879): the PINs are needed to transmit the return -#}
-            <section class="case-section" id="sec-efile" data-tab="efile">
+            <section class="case-section" id="sec-efile" data-tab="efile" data-label="E-file authorization" role="tabpanel">
                 {{ section_head("14", "E-file authorization", 'complete' if efile_row else 'not_started') }}
                 {% if efile_row %}
                 {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M')), ("Taxpayer PIN", efile_pins.taxpayer),
@@ -398,6 +490,7 @@
             </section>
         </div>
 
+        {% if show_case_overview %}
         {# ── Right: sticky case summary ── #}
         <aside class="case-aside">
             <section class="case-card">
@@ -460,6 +553,7 @@
                 </ul>
             </section>
         </aside>
+        {% endif %}
     </div>
     {# The move-stage window is included by the sidebar's client view (Update stage), so not again here:
     {% include "staff/_stage_dialog.html" %} #}

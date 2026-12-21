@@ -60,11 +60,7 @@
                         <td>
                             <strong>👤 {{ c.first_name }} {{ c.last_name or '' }}</strong>{% if not c.is_active %} <span class="admin-pill admin-pill--coral">Inactive</span>{% endif %}
                         </td>
-                        <td>
-                            <a href="/admin/clients/{{ c.id }}" class="link-primary">
-                                {{ c.client_number }}
-                            </a>
-                        </td>
+                        <td class="col-mono">{{ c.client_number }}</td>{#- plain text, no link (user, Dec 2026); the eye button opens the client -#}
                         <td>{{ c.email }}</td>
                         <td>{{ c.phone or 'N/A' }}</td>
                         <td><strong>{{ c.filing_count }}</strong></td>

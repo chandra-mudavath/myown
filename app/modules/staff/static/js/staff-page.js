@@ -315,36 +315,105 @@
         apply();
     }
 
-    // Case page tabs (client feedback, Nov 2026): a client tab in the sidebar (or a stage in the tracker) shows only
-    // that part of the case under the case header and tracker. #tab-<name> picks the tab; an older #sec-… link opens
-    // the tab holding that section. No hash: Personal Info.
+    // Case page tabs (client feedback, Nov 2026; Dec 2026): a client tab in the sidebar shows a small title and that
+    // tab's parts as horizontal tabs, one part at a time (like the client's own Personal Info page). #tab-<name> picks
+    // the sidebar tab (first part); #<section id> picks a part (and its sidebar tab); a link to something inside a
+    // part opens that part and scrolls to it. No hash: Personal Info.
     const caseTabs = document.querySelector("[data-case-tabs]");
     if (caseTabs) {
         const sections = [...caseTabs.querySelectorAll(".case-section[data-tab]")];
         const navLinks = [...document.querySelectorAll(".staff-clientnav__item")];
+        const bar = caseTabs.querySelector("[data-case-subtabs]");
+        const title = document.querySelector("[data-case-tabtitle]");
+        const TITLES = { personal: "Personal Info", notes: "Tax Notes", summary: "Tax Summary", payment: "Make Payment",
+                         bank: "Bank Details", fbar: "FBAR", efile: "E-File Authorization", refund: "Refund Status" };
         const tabsOf = (el) => (el.dataset.tab || "").split(" ");
+        let current = "";
+        const pick = (part, focus) => {
+            sections.forEach((sec) => { sec.hidden = sec !== part; });
+            bar?.querySelectorAll("[role=tab]").forEach((btn) => {
+                const on = btn.getAttribute("aria-controls") === part.id;
+                btn.classList.toggle("is-active", on);
+                btn.setAttribute("aria-selected", String(on));
+                btn.tabIndex = on ? 0 : -1;
+                if (on && focus) btn.focus();
+            });
+        };
+        const buildBar = (parts) => {
+            if (!bar) return;
+            bar.replaceChildren(...parts.map((sec, i) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "case-subtab";
+                btn.setAttribute("role", "tab");
+                btn.setAttribute("aria-controls", sec.id);
+                btn.id = "subtab-" + sec.id;
+                sec.setAttribute("aria-labelledby", btn.id);
+                const num = document.createElement("span");
+                num.className = "case-subtab__num";
+                num.textContent = String(i + 1);
+                btn.append(num, document.createTextNode(" " + (sec.dataset.label || sec.id)));
+                // A part is chosen in place: the address keeps the sidebar tab, so Back leaves the case
+                btn.addEventListener("click", () => pick(sec, false));
+                return btn;
+            }));
+            bar.hidden = parts.length < 2;  // one part: no tab row, just the part
+        };
+        // Arrow keys move along the tab row (ARIA tabs pattern)
+        bar?.addEventListener("keydown", (event) => {
+            const tabs = [...bar.querySelectorAll("[role=tab]")];
+            const at = tabs.indexOf(document.activeElement);
+            if (at < 0) return;
+            const go = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+            if (go === undefined) return;
+            event.preventDefault();
+            const btn = tabs[(go + tabs.length) % tabs.length];
+            pick(document.getElementById(btn.getAttribute("aria-controls")), true);
+        });
         const showTab = (fromClick) => {
             const hash = decodeURIComponent(location.hash.slice(1));
             let tab = hash.startsWith("tab-") ? hash.slice(4) : "";
-            let target = null;
+            let target = null, part = null;
             if (!tab && hash) {
                 target = document.getElementById(hash);
-                const section = target?.closest(".case-section[data-tab]");
-                if (section) tab = tabsOf(section)[0];
+                part = target?.closest(".case-section[data-tab]") || null;
+                // A part shared by two sidebar tabs (Payments) stays under the one already open
+                if (part) tab = tabsOf(part).includes(current) ? current : tabsOf(part)[0];
             }
             if (!sections.some((sec) => tabsOf(sec).includes(tab))) tab = "personal";
-            sections.forEach((sec) => { sec.hidden = !tabsOf(sec).includes(tab); });
+            const parts = sections.filter((sec) => tabsOf(sec).includes(tab));
+            current = tab;
             caseTabs.classList.add("is-tabbed");
+            if (title) title.textContent = TITLES[tab] || "";
+            buildBar(parts);
+            pick(part && parts.includes(part) ? part : parts[0], false);
             navLinks.forEach((link) => {
                 const on = link.getAttribute("href").endsWith("#tab-" + tab) && link.pathname === location.pathname;
                 link.classList.toggle("active", on);
                 if (on) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
             });
-            if (target && !target.classList.contains("case-section")) target.scrollIntoView({ block: "start" });
-            else if (fromClick) caseTabs.scrollIntoView({ behavior: "smooth", block: "start" });
+            if (target && target !== part) target.scrollIntoView({ block: "start" });
+            else if (fromClick) document.querySelector("[data-case-tabhead]")?.scrollIntoView({ behavior: "smooth", block: "start" });
         };
         window.addEventListener("hashchange", () => showTab(true));
         showTab(false);
+    }
+
+    // Estimated tax summary (client feedback, Dec 2026): read-only until Edit; Cancel puts the saved values back
+    const summaryForm = document.querySelector("[data-summary-form]");
+    const summaryView = document.querySelector("[data-summary-view]");
+    if (summaryForm && summaryView) {
+        const editing = (on) => {
+            summaryForm.hidden = !on;
+            summaryView.hidden = on;
+            if (on) summaryForm.querySelector("input:not([type=hidden])")?.focus();
+            else summaryView.querySelector("[data-summary-edit]")?.focus();
+        };
+        summaryView.querySelector("[data-summary-edit]")?.addEventListener("click", () => editing(true));
+        summaryForm.querySelector("[data-summary-cancel]")?.addEventListener("click", () => {
+            summaryForm.reset();
+            editing(false);
+        });
     }
 
     document.querySelectorAll("[data-dialog-close]").forEach((button) => {

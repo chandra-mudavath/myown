@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -67,3 +67,18 @@ class AppSetting(Base):
     value: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_by_account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now, nullable=False)
+
+
+class NotificationRead(Base):
+    """One notification row a staff member or admin has opened (Dec 2026: "Latest" = new and not read).
+
+    event_key names the event in the activity feed (app/platform/services/activity_feed.py), e.g. "doc:<id>".
+    Everything up to the account's notifications_seen_at ("Mark all as read") counts as read without a row here.
+    """
+    __tablename__ = "notification_reads"
+    __table_args__ = (UniqueConstraint("account_id", "event_key", name="uq_notification_reads_account_event"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("auth_accounts.id", ondelete="CASCADE"), index=True, nullable=False)
+    event_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)

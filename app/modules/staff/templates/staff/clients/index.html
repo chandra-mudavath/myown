@@ -27,11 +27,7 @@
                 {% if clients %}
                 {% for c in clients %}
                 <tr>
-                    <td>
-                        <a href="/staff/clients/{{ c.id }}" class="client-link">
-                            {{ c.customer_no }}
-                        </a>
-                    </td>
+                    <td class="col-mono">{{ c.customer_no }}</td>{#- plain text, no link (user, Dec 2026); the name opens the client -#}
                     <td>
                         <a href="/staff/clients/{{ c.id }}" class="client-link">
                             👤 {{ c.name }}

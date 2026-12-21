@@ -20,7 +20,7 @@ from app.modules.client.models.client import Client
 from app.platform.models.filing_document import DocumentComment, FilingDocument
 from app.modules.staff.models.staff import Staff, StaffRole
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services import access_log, assignments, case_actions, intake, payments, referrals, tax_summary
+from app.platform.services import access_log, assignments, case_actions, intake, notification_reads, payments, referrals, tax_summary
 from app.platform.services.activity_feed import client_activity
 from app.platform.services.catalog import case_stages, document_categories, stage_labels
 from app.platform.services.document_review import (FINAL_CATEGORY, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
@@ -46,26 +46,10 @@ def _aware(dt: datetime | None) -> datetime | None:
 
 
 def _unread_count(db: Session, staff: Staff | None) -> int:
-    """Client activity newer than this staff member's last visit to Notifications."""
-    seen = staff.notifications_seen_at if staff else None
-    queries = (
-        (db.query(func.count(TaxFiling.id)), TaxFiling.created_at),
-        (db.query(func.count(FilingDocument.id)).filter(FilingDocument.uploaded_by_type == "client"), FilingDocument.uploaded_at),
-        (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client", DocumentComment.kind == "reply"), DocumentComment.created_at),
-        # message sent with a corrected file (WF-05) and decisions on drafts (WF-04)
-        (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client", DocumentComment.kind == "reupload",
-                                                          ~DocumentComment.body.like("Uploaded a new version: %")), DocumentComment.created_at),
-        (db.query(func.count(DocumentComment.id)).filter(DocumentComment.author_type == "client",
-                                                          DocumentComment.kind.in_(("client_rejection", "client_approval"))), DocumentComment.created_at),
-    )
-    if staff:  # cases given to this person (WF-08)
-        queries += ((db.query(func.count(CaseAssignment.id)).filter(CaseAssignment.staff_id == staff.id), CaseAssignment.assigned_at),)
-    new = sum((q.filter(col > seen) if seen else q).scalar() or 0 for q, col in queries)
-    # Registrations nobody is assigned to yet stay counted until they are (client feedback, Oct 2026)
-    if seen:
-        waiting = set(assignments.unassigned_case_ids(db))
-        new += db.query(func.count(TaxFiling.id)).filter(TaxFiling.id.in_(waiting or [""]), TaxFiling.status == case_actions.REGISTERED_STAGE, TaxFiling.created_at <= seen).scalar() or 0
-    return new
+    """Notification rows this staff member hasn't read yet: the bell's number, the same as Latest on Notifications."""
+    if not staff:
+        return 0
+    return notification_reads.staff_unread_count(db, staff.account_id, staff.notifications_seen_at, staff.id)
 
 
 def _nav_context(db: Session, staff: Staff | None) -> dict:
@@ -115,7 +99,74 @@ def _intake_context(db: Session, filing: TaxFiling | None) -> dict:
         "spouse_id": {"type": spouse_id.get("id_type"), "masked": intake.masked(spouse_id.get("id_number"))} if spouse_id else None,
         "fbar": intake.fbar_summary(fbar.data if fbar else None), "fbar_row": fbar,
         "efile_row": intake.section(db, filing, intake.EFILE),
+        **_personal_info(db, filing, spouse.data if spouse else None),
     }
+
+
+def _date_text(value) -> str | None:
+    """2025-06-01 (or a date) as Jun 01, 2025; anything else as it is."""
+    if not value:
+        return None
+    try:
+        value = value if hasattr(value, "strftime") else datetime.strptime(str(value), "%Y-%m-%d")
+        return value.strftime("%b %d, %Y")
+    except ValueError:
+        return str(value)
+
+
+def _personal_info(db: Session, filing: TaxFiling | None, spouse_data: dict | None) -> dict:
+    """Personal Info as the client fills it in their portal (client feedback, Dec 2026): Taxpayer details and Address &
+    contact from the client's profile, Marital status from the year's spouse section. Numbers only ever masked."""
+    client = db.query(Client).filter(Client.id == filing.client_id).first() if filing else None
+    if not client:
+        return {"profile_facts": None, "address_facts": None, "marital": None}
+    login = db.get(AuthAccount, client.account_id)
+    ssn = str(client.ssn or "")
+    profile_facts = [
+        ("SSN", f"•••-••-{ssn[-4:]}" if ssn else None),
+        ("First name", client.first_name),
+        ("Middle name", "No middle name" if client.no_middle_name else client.middle_name),
+        ("Last name", client.last_name),
+        ("Gender", (client.gender or "").capitalize() or None),
+        ("Date of birth", _date_text(client.date_of_birth)),
+        ("Occupation", client.occupation),
+        ("Login email", login.email if login else None),
+    ]
+    address_facts = [
+        ("Street address", client.address_line_1),
+        ("Apartment, suite, etc.", client.address_line_2),
+        ("City", client.city),
+        ("State / Province", client.state_province),
+        ("ZIP / PIN code", client.postal_code),
+        ("Country", client.country),
+        ("Email", login.email if login else None),
+        ("Phone number", client.phone),
+    ]
+    data = dict(spouse_data or {})
+    if not data and filing.filing_status:  # saved before Marital status existed: what the filing says
+        married = filing.filing_status in ("married_jointly", "married_separately")
+        data = {"married": "yes" if married else "no", "filing": "separately" if filing.filing_status == "married_separately" else "jointly",
+                "spouse": {"first_name": filing.spouse_first_name, "last_name": filing.spouse_last_name,
+                           "date_of_birth": filing.spouse_date_of_birth, "email": filing.spouse_email, "phone": filing.spouse_phone}
+                if married else {}}
+    marital = None
+    if data:
+        sp = data.get("spouse") or {}
+        id_type = sp.get("id_type")
+        marital = {
+            "married": data.get("married"), "saved": bool(spouse_data),
+            "facts": [
+                ("Filing", "Married filing separately" if data.get("filing") == "separately" else "Married filing jointly"),
+                ("First name", sp.get("first_name")),
+                ("Last name", sp.get("last_name")),
+                ("Date of birth", _date_text(sp.get("date_of_birth"))),
+                ("SSN / ITIN", "Applying" if id_type == "applying" else
+                 (f"{(id_type or 'ssn').upper()} {intake.masked(sp.get('id_number'))}" if sp.get("id_number") else None)),
+                ("Email", sp.get("email")),
+                ("Phone", sp.get("phone")),
+            ],
+        }
+    return {"profile_facts": profile_facts, "address_facts": address_facts, "marital": marital}
 
 
 def efile_pins(efile_row, reveal: bool) -> dict:
@@ -1173,7 +1224,7 @@ def _my_assignment_events(db: Session, staff: Staff | None) -> list[dict]:
     from app.platform.services.activity_feed import _with_case_details, aware
     rows = (db.query(CaseAssignment, TaxFiling).join(TaxFiling, TaxFiling.id == CaseAssignment.case_id)
             .filter(CaseAssignment.staff_id == staff.id).order_by(CaseAssignment.assigned_at.desc()).limit(200).all())
-    events = [{"at": aware(a.assigned_at), "kind": "assigned", "label": "Assigned to you", "filing": f,
+    events = [{"at": aware(a.assigned_at), "kind": "assigned", "label": "Assigned to you", "key": f"assigned:{a.id}", "by": None, "filing": f,
                "detail": f"{f.case_number} · tax year {f.tax_year}" + ("" if a.status == "active" else " (since removed)"),
                "href": f"/staff/cases/{case_ref(f)}"} for a, f in rows]
     return _with_case_details(db, events)
@@ -1285,19 +1336,17 @@ def staff_client_detail(client_id: str, request: Request, account: CaseStaffAcco
 @router.get("/notifications", response_class=HTMLResponse, name="staff_notifications")
 def staff_notifications(request: Request, account: CaseStaffAccount, db: Session = Depends(get_db)):
     staff = db.query(Staff).filter(Staff.account_id == account.id).first()
-    seen = _aware(staff.notifications_seen_at) if staff else None
     events = _notification_feed(db) + _my_assignment_events(db, staff)
     events.sort(key=lambda e: e["at"] or _EPOCH, reverse=True)
     teams = assignments.team_names(db, list({e["filing_id"] for e in events if e.get("filing_id")}))
     for e in events:
         e["assigned"] = teams.get(e.get("filing_id"), [])
-        # New since the last visit, or a registration nobody has been assigned to yet: those stay
-        # "Latest" until the case is assigned (client feedback, Oct 2026).
-        e["is_new"] = bool(e["at"]) and (seen is None or e["at"] > seen) or (e["kind"] == "filing" and not e["assigned"] and e["filing"].status == case_actions.REGISTERED_STAGE)
-    counts = {k: sum(1 for e in events if e["kind"] == k) for k in ("filing", "upload", "reupload", "reply", "review", "assigned")}
+    # Latest = new and not read: a row stays there until this person opens it or marks all as read (Dec 2026).
+    # Opening this page no longer marks anything as read.
+    notification_reads.apply(db, events, account.id, staff.notifications_seen_at if staff else None)
+    counts = {k: sum(1 for e in events if e["group"] == k) for k in ("filing", "upload", "draft", "assigned")}
     new_count = sum(1 for e in events if e["is_new"])
-
-    response = templates.TemplateResponse(
+    return templates.TemplateResponse(
         request, "staff/notifications.html",
         {
             "request": request,
@@ -1308,14 +1357,24 @@ def staff_notifications(request: Request, account: CaseStaffAccount, db: Session
             "new_count": new_count,
             "app_name": settings.APP_NAME,
             "stage_nav": _stage_nav(db),
-            "unread_count": 0,  # this visit marks everything as read
+            "unread_count": new_count,
         },
     )
-    # Opening the page marks everything up to now as read
+
+
+@router.get("/notifications/open", name="staff_notification_open")
+def staff_notification_open(account: CaseStaffAccount, db: Session = Depends(get_db), key: str = "", to: str = ""):
+    """A notification row's link: mark the row read, then go to its page."""
+    notification_reads.mark_read(db, account.id, key)
+    return RedirectResponse(notification_reads.safe_target(to, "/staff/", "/staff/notifications"), status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/notifications/read-all", name="staff_notifications_read_all")
+def staff_notifications_read_all(account: CaseStaffAccount, db: Session = Depends(get_db)):
+    staff = db.query(Staff).filter(Staff.account_id == account.id).first()
     if staff:
-        staff.notifications_seen_at = datetime.now(timezone.utc)
-        db.commit()
-    return response
+        notification_reads.mark_all_read(db, account.id, staff)
+    return RedirectResponse("/staff/notifications", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/profile", response_class=HTMLResponse, name="staff_profile")

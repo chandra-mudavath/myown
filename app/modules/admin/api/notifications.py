@@ -1,8 +1,9 @@
-"""Admin notifications: client activity, stage moves and new accounts, newest first."""
-from datetime import datetime, timezone
+"""Admin notifications: client activity, drafts, stage moves and new accounts, newest first.
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse
+Same filters as staff (Dec 2026) plus Stage moves and New accounts; read / unread per admin (notification_reads).
+"""
+from fastapi import APIRouter, Depends, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -13,12 +14,13 @@ from app.modules.admin.services.profile_service import current_admin
 from app.modules.client.models.client import Client
 from app.modules.staff.models.staff import Staff
 from app.platform.models.auth import AccountType
-from app.platform.services.activity_feed import aware, internal_activity
+from app.platform.services import notification_reads
+from app.platform.services.activity_feed import internal_activity
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-KINDS = [("filing", "Filings"), ("upload", "Uploads"), ("reupload", "Re-uploads"), ("reply", "Replies"), ("review", "Draft decisions"),
-         ("stage", "Stage moves"), ("account", "New accounts")]
+# Filter chips after All and Latest; Replies show under All only (like staff)
+KINDS = [("filing", "Registered"), ("upload", "Uploads"), ("draft", "Drafts"), ("stage", "Stage moves"), ("account", "New accounts")]
 
 
 @router.get("/notifications", response_class=HTMLResponse, name="admin_notifications")
@@ -40,26 +42,34 @@ def admin_notifications(request: Request, account: AdminAccount, db: Session = D
         doc_link=lambda f, _doc: f"/admin/cases/{f.id}",
         account_link=account_link,
     )
-    seen = aware(admin.notifications_seen_at) if admin else None
-    for e in events:
-        e["is_new"] = bool(e["at"]) and (seen is None or e["at"] > seen)
-    counts = {k: sum(1 for e in events if e["kind"] == k) for k, _ in KINDS}
+    # Latest = new and not read: a row stays there until this admin opens it or marks all as read (Dec 2026)
+    notification_reads.apply(db, events, account.id, admin.notifications_seen_at if admin else None)
+    counts = {k: sum(1 for e in events if e["group"] == k) for k, _ in KINDS}
     new_count = sum(1 for e in events if e["is_new"])
     total = len(events)
     if kind == "new":
         events = [e for e in events if e["is_new"]]
     elif kind in counts:
-        events = [e for e in events if e["kind"] == kind]
+        events = [e for e in events if e["group"] == kind]
     else:
         kind = "all"
-
-    response = templates.TemplateResponse(request, "admin/notifications.html", {
+    return templates.TemplateResponse(request, "admin/notifications.html", {
         "request": request, "account": account, "admin": admin, "app_name": settings.APP_NAME,
         "active_nav": "notifications", "events": events, "kinds": KINDS, "kind": kind,
         "counts": counts, "new_count": new_count, "total": total,
     })
-    # Viewing the full list marks everything as seen (filtered views don't, so nothing is missed).
-    if admin and kind == "all":
-        admin.notifications_seen_at = datetime.now(timezone.utc)
-        db.commit()
-    return response
+
+
+@router.get("/notifications/open", name="admin_notification_open")
+def admin_notification_open(account: AdminAccount, db: Session = Depends(get_db), key: str = "", to: str = ""):
+    """A notification row's link: mark the row read, then go to its page."""
+    notification_reads.mark_read(db, account.id, key)
+    return RedirectResponse(notification_reads.safe_target(to, "/admin/", "/admin/notifications"), status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/notifications/read-all", name="admin_notifications_read_all")
+def admin_notifications_read_all(account: AdminAccount, db: Session = Depends(get_db)):
+    admin = current_admin(db, account)
+    if admin:
+        notification_reads.mark_all_read(db, account.id, admin)
+    return RedirectResponse("/admin/notifications", status_code=status.HTTP_303_SEE_OTHER)
