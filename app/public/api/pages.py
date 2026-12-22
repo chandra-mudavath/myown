@@ -78,13 +78,13 @@ def disclaimer(request: Request):
 BRANCHES = [
     {"key": "us", "flag": "us", "name": "United States", "tag": "Corporate Office", "currency": "USD",
      "address": ["324 Aspen Way", "Lavon, Texas 75166", "USA"],
-     "phone": "+1 (212) 555-0199", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 AM – 6 PM EST",
+     "phone": "+1 (945) 378-5068", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 AM – 6 PM EST",
      "map_query": "324 Aspen Way, Lavon, TX 75166"},
     # India office address (client, Nov 2026). Phone: the US number until the India line is set up (client decision,
     # Nov 2026, FIX-13). TODO: India phone and hours.
     {"key": "in", "flag": "in", "name": "India", "tag": "Indian Office", "currency": "INR",
      "address": ["3rd Floor, 6-3-347/N/1, N.V Plaza", "Dwarakapuri Colony, Panjagutta", "Hyderabad, Telangana 500082", "India"],
-     "phone": "+1 (212) 555-0199", "email": "info@covrenttax.com", "hours": "",
+     "phone": "+1 (945) 378-5068", "email": "info@covrenttax.com", "hours": "",
      "map_query": "N.V Plaza, 6-3-347/N/1, Dwarakapuri Colony, Panjagutta, Hyderabad, Telangana 500082"},
 ]
 
