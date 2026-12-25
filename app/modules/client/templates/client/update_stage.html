@@ -19,7 +19,7 @@
         <div class="cx-card__head">
             <div>
                 <h2 class="cx-card__title" id="flow-title">{{ ci("stage") }} Tax <span class="cx-accent">year {{ selected_year }}</span></h2>
-                <p class="cx-card__sub">{% if filing %}Case {{ filing.case_number }}{% else %}No filing started for this year{% endif %}</p>
+                <p class="cx-card__sub">{% if filing %}{{ (filing.filing_type or 'Individual') | replace('_', ' ') | title }} return{% else %}No filing started for this year{% endif %}</p>
             </div>
             {% if filing %}<span class="cx-badge cx-badge--in_progress">{{ stage.name if stage else filing.status | replace('_', ' ') | capitalize }}</span>{% endif %}
         </div>

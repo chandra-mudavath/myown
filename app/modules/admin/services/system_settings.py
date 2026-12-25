@@ -195,8 +195,12 @@ def add_chat_topic(db: Session, actor_id: str, name: str) -> str | None:
         return f'A topic called "{clean}" already exists.'
     codes = {c for (c,) in db.query(ChatQueryTopic.code).all()}
     top = db.query(ChatQueryTopic).order_by(ChatQueryTopic.sort_order.desc()).first()
-    topic = ChatQueryTopic(code=_code_from(clean, codes), name=clean, is_active=True,
-                           sort_order=(top.sort_order + 1) if top else 1)
+    order = (top.sort_order + 1) if top else 1
+    # "Other question" (GENERAL) stays the last choice: a new topic takes its place and it moves down one
+    other = db.query(ChatQueryTopic).filter(ChatQueryTopic.code == "GENERAL").first()
+    if other and top and other.id == top.id:
+        order, other.sort_order = other.sort_order, other.sort_order + 1
+    topic = ChatQueryTopic(code=_code_from(clean, codes), name=clean, is_active=True, sort_order=order)
     db.add(topic)
     db.flush()
     _audit(db, actor_id, "chat_topic_added", "chat_query_topic", topic.code, None, {"name": clean})

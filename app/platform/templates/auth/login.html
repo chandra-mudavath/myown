@@ -10,7 +10,7 @@
     {% endif %}
     {% if reset_email %}
     {#- 5 wrong passwords: reset instead of waiting (client feedback, Nov 2026) -#}
-    <a class="au-btn" href="/auth/forgot-password?email={{ reset_email | urlencode }}">{{ icon("refresh", "au-btn__icon") }}Reset password</a>
+    <a class="au-btn" href="/auth/forgot-password?email={{ reset_email | urlencode }}">{{ icon("refresh", "au-btn__icon") }}Reset Password</a>
     {% endif %}
     {% if msg %}
     <div class="alert alert--success">{{ msg }}</div>

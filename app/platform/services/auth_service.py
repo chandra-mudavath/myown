@@ -511,7 +511,7 @@ def reset_password(db: Session, raw_token: str, new_password: str) -> bool:
 
     account = record.account
     account.password_hash = hash_password(new_password)
-    clear_failed_attempts(db, account)  # the mailbox owner proved who they are
+    clear_failed_attempts(db, account)  # a fresh reset (link for staff, the Forgot password form for clients)
     account.must_change_password = False  # they chose this password themselves
     record.used_at = now
 

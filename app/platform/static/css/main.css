@@ -1223,3 +1223,26 @@ html[data-theme="dark"] .year-status--none { color: #cbd5e1; background: rgba(14
 .year-tiles { display: flex; flex-wrap: wrap; justify-content: center; }
 .year-tile-form { width: 17rem; }
 @media (max-width: 560px) { .year-tile-form { width: 100%; } }
+
+/* Compact year cards (Dec 2026): clients with 5-10 years shouldn't get a page of big tiles.
+   Small tiles, many per row (about 8 on a laptop, 3 on a phone). The detail line ("Individual · filed …") is hidden:
+   the status badge already says where the year stands. */
+.year-tiles { gap: 0.55rem; }
+.year-tile-form { width: 7.75rem; }
+.year-tile { gap: 0.2rem; padding: 0.5rem 0.6rem; border-radius: 10px; }
+.year-tile__top { margin-bottom: 0; }
+.year-tile__icon { width: 1.25rem; height: 1.25rem; border-radius: 6px; }
+.year-tile__icon svg { width: 0.7rem; height: 0.7rem; }
+.year-tile__tag { padding: 0.08rem 0.3rem; font-size: 0.48rem; letter-spacing: 0.02em; }
+.year-tile__year { font-size: 1.15rem; }
+.year-tile .year-status { padding: 0.08rem 0.4rem; font-size: 0.6rem; }
+.year-tile__detail { display: none; }
+.year-tile__cta { padding-top: 0.2rem; font-size: 0.68rem; }
+.year-tile__cta svg { width: 0.75rem; height: 0.75rem; }
+.year-tile:hover, .year-tile:focus-visible { transform: translateY(-2px); }
+@media (max-width: 560px) {
+    .year-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+    .year-tile-form { width: auto; }
+    .year-tile__year { font-size: 1.05rem; }
+    .year-tile__tag { display: none; }  /* the blue colour already marks the current year */
+}

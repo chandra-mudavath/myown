@@ -28,11 +28,12 @@ depends_on = None
 INTERNAL_ACCOUNT_TYPES = ('STAFF', 'ADMIN', 'HR')
 
 TOPICS = [
-    ('FILING_STATUS', 'Filing status'),
+    ('FILING_STATUS', 'Return status'),  # was "Filing status" (renamed Dec 2026)
     ('DOCUMENTS', 'Documents'),
     ('PAYMENT', 'Payment & invoice'),
     ('REFUND', 'Refund'),
     ('IRS_NOTICE', 'IRS notice'),
+    ('AMENDMENT_FILING', 'Amendment filing'),  # added Dec 2026
     ('GENERAL', 'Other question'),
 ]
 

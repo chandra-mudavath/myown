@@ -26,7 +26,7 @@
     <div class="cx-card__body cx-stack">
         <h3 class="cx-legend">Return</h3>
         <dl class="cx-confirmlist">
-            <div><dt>Case ID</dt><dd class="cx-mono">{{ filing.case_number or "—" }}</dd></div>
+            {#- The internal case number (FLI_…) is never shown to clients (Dec 2026) -#}
             <div><dt>Tax year</dt><dd>{{ filing.tax_year }}</dd></div>
             <div><dt>Return type</dt><dd>{{ filing.filing_type or "—" }}</dd></div>
             <div><dt>Current stage</dt><dd>{{ stage.client_status if stage and stage.client_status else label(filing.status) }}</dd></div>

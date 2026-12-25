@@ -1,4 +1,7 @@
-{#- HR page header: menu button (phones and tablets), breadcrumb and theme toggle. Set `crumb` in the page. -#}
+{#- HR page header: menu button (phones and tablets), breadcrumb, theme toggle and the account menu (Dec 2026, same
+    pattern as the client portal: photo + first name pill; name, email, My profile, View photo, Log out).
+    An admin working in HR sees "Back to admin panel" instead. Set `crumb` in the page. -#}
+{% from "client/_icons.html" import ci %}
 <header class="admin-header">
     <div class="admin-header-brand">
         <button class="admin-icon-button admin-menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="admin-sidebar" title="Menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
@@ -6,12 +9,38 @@
         <span class="admin-crumb">{% if crumb %}<span class="admin-crumb__root">{{ app_name }} / {{ 'Admin' if as_admin else 'HR' }} / </span><span class="admin-crumb__page">{{ crumb }}</span>{% else %}{{ app_name }} / {{ 'Admin' if as_admin else 'HR' }}{% endif %}</span>
     </div>
     <div class="admin-header-actions">
-        {% if as_admin %}<a class="admin-mini-btn hr-back-admin" href="/admin/dashboard" aria-label="Back to admin panel">&larr; <span class="hr-back-admin__long">Back to admin</span><span class="hr-back-admin__short">Admin</span> panel</a>
-        {% else %}<a class="admin-avatar" href="/hr/profile" title="{{ hr_name }} {{ hr_last_name }}" aria-label="My profile">{{ initials }}</a>{% endif %}
+        {% if as_admin %}<a class="admin-mini-btn hr-back-admin" href="/admin/dashboard" aria-label="Back to admin panel">&larr; <span class="hr-back-admin__long">Back to admin</span><span class="hr-back-admin__short">Admin</span> panel</a>{% endif %}
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
             <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
             <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path></svg>
             <span class="sr-only">Switch theme</span>
         </button>
+        {% if not as_admin %}
+        {%- set hr_email = hr.account.email if hr and hr.account else '' -%}
+        <div class="account-menu-wrap">
+            <button class="account-menu-button admin-avatar-btn admin-user" type="button" aria-expanded="false" aria-label="Open HR menu">
+                {% if hr and hr.profile_picture %}
+                <img src="{{ hr.profile_picture }}" alt="" class="admin-header-avatar-img" />
+                {% else %}
+                <span class="admin-avatar" aria-hidden="true">{{ initials }}</span>
+                {% endif %}
+                <span class="admin-user__name">{{ hr_name }}</span>
+                {{ ci("chevron-down", "ci ci--sm admin-user__caret") }}
+            </button>
+            <div class="account-menu admin-account-menu" hidden>
+                <div class="admin-menu-head">
+                    <strong>{{ hr_name }} {{ hr_last_name }}</strong>
+                    {% if hr_email %}<small>{{ hr_email }}</small>{% endif %}
+                </div>
+                <a class="account-menu-action" href="/hr/profile">{{ ci("user", "ci ci--sm") }} My profile</a>
+                {% if hr and hr.profile_picture %}
+                <a class="account-menu-action" href="javascript:void(0)" onclick="openAvatarModal('{{ hr.profile_picture }}')">{{ ci("image", "ci ci--sm") }} View photo</a>
+                {% endif %}
+                <form action="/auth/logout" method="post">
+                    <button type="submit" class="account-menu-action account-menu-action--danger">{{ ci("logout", "ci ci--sm") }} Log out</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </header>

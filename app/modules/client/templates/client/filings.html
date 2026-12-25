@@ -25,8 +25,9 @@
     <section class="cx-card">
         <div class="cx-card__body" style="display:flex; flex-wrap:wrap; gap:1.5rem; align-items:center; justify-content:space-between;">
             <div>
-                <span class="cx-stat__label">Case ID</span>
-                <div class="cx-mono" style="font-size:1.3rem; font-weight:700;">{{ filing.case_id }}</div>
+                {#- The internal case number (FLI_…) is never shown to clients (Dec 2026) -#}
+                <span class="cx-stat__label">Tax year</span>
+                <div style="font-size:1.3rem; font-weight:700;">{{ tax_year }}</div>
                 <span class="cx-muted" style="font-size:0.84rem;">Submitted {{ filing.created_date }}</span>
             </div>
             <div style="display:flex; gap:2rem; flex-wrap:wrap;">

@@ -9,10 +9,12 @@ from app.core.database import get_db
 from app.core.deps import ClientAccount
 from app.core.templates import templates
 from app.modules.client.models.client import Client
+from app.platform.models.billing import Invoice
 from app.platform.models.filing_document import FilingDocument
+from app.platform.models.filing_intake import FilingIntake
 from app.platform.models.lookups import CaseStage
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services import intake
+from app.platform.services import intake, payments
 from app.platform.services.catalog import case_stages, default_tax_year, open_tax_years, stage_labels
 
 router = APIRouter(prefix="/client", tags=["client-dashboard"])
@@ -81,6 +83,32 @@ def build_filing_stages(f: TaxFiling | None, section_statuses: list[dict], has_d
         {"label": "E-File Authorization", "url": "/client/efile-authorization", "status": later},
         {"label": "E-Filing / Paper Filing", "url": "/client/update-stage", "status": later},
     ]
+
+
+def build_tab_checklist(db: Session, client: Client | None, filing: TaxFiling | None,
+                        personal_status: str, notes_status: str) -> list[dict]:
+    """The dashboard's list (user, Dec 2026): each sidebar tab the client fills in, complete or pending.
+    Tax Summary, Review Documents and Download Tax Docs are the tax team's work, so they aren't listed."""
+    rows = {r.section: r for r in db.query(FilingIntake).filter(FilingIntake.filing_id == filing.id)} if filing else {}
+
+    def submitted(name: str) -> bool:
+        return bool(rows.get(name) and rows[name].submitted_at)
+
+    docs = ([s for (s,) in db.query(FilingDocument.status).filter(FilingDocument.filing_id == filing.id,
+                                                                   FilingDocument.is_latest.is_(True))] if filing else [])
+    # paid = at least one invoice paid in full and none still open (issued / partly paid)
+    invoices = ({s for (s,) in db.query(Invoice.status).filter(Invoice.case_id == filing.id, Invoice.client_id == client.id)}
+                if filing and client else set())
+    tabs = [
+        ("Personal Info", "/client/personal-info", personal_status == "complete"),
+        ("Tax Notes", "/client/tax-notes", notes_status == "complete"),
+        ("Upload Documents", "/client/documents", bool(docs) and "rejected_reupload_requested" not in docs),
+        ("Make Payment", "/client/make-payment", "paid" in invoices and not invoices & set(payments.OPEN)),
+        ("Bank Details", "/client/bank-details", intake.BANK in rows),
+        ("FBAR", "/client/fbar", submitted(intake.FBAR)),
+        ("E-File Authorization", "/client/efile-authorization", submitted(intake.EFILE)),
+    ]
+    return [{"label": label, "url": url, "status": "complete" if ok else "not_started"} for label, url, ok in tabs]
 
 
 def _section_status(value) -> str:
@@ -332,7 +360,9 @@ def client_dashboard(
     personal_status = "complete" if profile_fields and filled == len(profile_fields) else "in_progress" if filled else "not_started"
     notes_row = intake.section(db, filing_record, intake.TAX_NOTES)
     notes_status = "complete" if notes_row and notes_row.submitted_at else "in_progress" if notes_row else "not_started"
-    filing_stages = build_filing_stages(filing_record, section_statuses, document_count > 0, personal_status, notes_status)
+    # The dashboard list shows the sidebar tabs the client fills in, not the 8 workflow stages (user, Dec 2026).
+    # Was: build_filing_stages(filing_record, section_statuses, document_count > 0, personal_status, notes_status)
+    filing_stages = build_tab_checklist(db, client, filing_record, personal_status, notes_status)
     stages_done = sum(1 for s in filing_stages if s["status"] == "complete")
 
     dashboard = {

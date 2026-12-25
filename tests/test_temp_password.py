@@ -1,6 +1,8 @@
 """A temporary password from an admin must be replaced at the first sign-in before anything else opens."""
 from __future__ import annotations
 
+import re
+
 from fastapi.testclient import TestClient
 
 from app.core.security import create_access_token, verify_password
@@ -78,8 +80,8 @@ def test_admin_reset_sets_the_flag_and_forgot_password_clears_it(env):
     assert r.headers["location"].endswith("/auth/change-password")
 
     # Choosing a password through Forgot password counts too
-    TestClient(app).post("/auth/forgot-password", data={"email": "client@x.test"})
-    token = _token(env["sent"][-1][3]["link"])
+    r = TestClient(app).post("/auth/forgot-password", data={"email": "client@x.test"})
+    token = re.search(r'name="token" value="([\w-]+)"', r.text).group(1)
     TestClient(app).post("/auth/reset-password", data={"token": token, "new_password": NEW, "confirm_password": NEW})
     assert not _account(env, "client@x.test").must_change_password
 

@@ -123,3 +123,35 @@ document.addEventListener("click", function (e) {
     window.addEventListener("load", fit);
     window.addEventListener("resize", fit);
 })();
+
+/* Admin, HR and Staff sidebars (Dec 2026): every menu item opens a new page, so the menu used to jump back to the
+   top and the open item could be out of sight. The menu's scroll position is kept for the next page (per portal), and
+   the open item is always brought into view. Only the menu scrolls, never the page.
+   Admin / HR: the whole sidebar scrolls under a sticky logo. Staff: only the menu list scrolls (the logo is outside it). */
+(function () {
+    function keepPlace() {
+        const side = document.querySelector(".admin-sidebar") || document.querySelector(".staff-sidebar .sidebar-nav");
+        if (!side) return;
+        const key = "side-scroll:" + location.pathname.split("/")[1];  // admin / hr / staff
+        try {
+            const saved = Number(sessionStorage.getItem(key));
+            if (saved) side.scrollTop = saved;
+        } catch (e) { /* storage unavailable */ }
+        const current = side.querySelector(".admin-nav-item.active, .sidebar-nav-item.active, .staff-stage-item.active");
+        if (current) {
+            const brand = side.querySelector(":scope > .admin-brand");
+            const box = side.getBoundingClientRect(), item = current.getBoundingClientRect();
+            const top = box.top + (brand ? brand.offsetHeight : 0);  // below a logo that stays on top
+            if (item.top < top || item.bottom > box.bottom) {
+                side.scrollTop += item.top - top - (box.bottom - top - item.height) / 2;  // centre it
+            }
+        }
+        const remember = function () {
+            try { sessionStorage.setItem(key, String(side.scrollTop)); } catch (e) { /* storage unavailable */ }
+        };
+        side.addEventListener("click", remember);
+        window.addEventListener("pagehide", remember);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", keepPlace);
+    else keepPlace();
+})();

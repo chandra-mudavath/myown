@@ -43,7 +43,7 @@ def env():
     db.add_all([
         CaseStage(id=1, code="pending_review", name="Registered", client_status="Submitted", sort_order=1),
         TaxYear(year=2025, name="2025", is_open=True, is_default=True, is_active=True, sort_order=1),
-        ChatQueryTopic(id=1, code="FILING_STATUS", name="Filing status", sort_order=1, is_active=True),
+        ChatQueryTopic(id=1, code="FILING_STATUS", name="Return status", sort_order=1, is_active=True),
     ])
     out = {"Session": Session}
     for key, kind in (("client", AccountType.CLIENT), ("staff", AccountType.STAFF)):
@@ -180,3 +180,35 @@ def test_pages_open_before_anything_is_saved(env):
     for url in ("/client/fbar", "/client/profile", "/client/efile-authorization", "/client/update-stage"):
         assert client.get(url).status_code == 200, url
     assert "Awaiting signature" in client.get("/client/efile-authorization").text
+
+
+def test_client_pages_never_show_the_internal_case_number(env):
+    # FLI_… numbers are for the tax team only (Dec 2026). Chat hides them in chat.js; Make Payment still shows the
+    # case number as the payment remark (backend unchanged), so it isn't in this list.
+    client = as_(env, "client")
+    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})  # starts the case
+    db = env["Session"]()
+    number = db.query(TaxFiling).one().case_number
+    db.close()
+    assert number
+    for page in ("/client/dashboard", "/client/filings", "/client/review-documents", "/client/summary-records",
+                 "/client/update-stage", "/client/final-documents", "/client/tax-summary",
+                 "/client/documents", "/client/tax-notes", "/client/messages", "/client/refund-request"):
+        r = client.get(page)
+        assert r.status_code == 200, page
+        assert number not in r.text, page
+
+
+def test_dashboard_lists_the_sidebar_tabs_with_view_or_continue(env):
+    # Dec 2026: the "filing stages" card lists the tabs the client fills in; Complete -> View, Pending -> Continue
+    import re as _re
+    client = as_(env, "client")
+    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})
+    card = client.get("/client/dashboard").text.split('id="stages-title"', 1)[1].split("</section>", 1)[0]
+    rows = _re.findall(r'cx-stage__label">\s*([^<]+?)\s*<.*?cx-badge--(\w+)">.*?href="([^"]+)">\s*(View|Continue)', card, _re.S)
+    assert [r[0] for r in rows] == ["Personal Info", "Tax Notes", "Upload Documents", "Make Payment", "Bank Details",
+                                    "FBAR", "E-File Authorization"]
+    by = {label: (badge, url, button) for label, badge, url, button in rows}
+    assert by["E-File Authorization"] == ("complete", "/client/efile-authorization", "View")
+    assert by["Bank Details"] == ("not_started", "/client/bank-details", "Continue")
+    assert "Open" not in card

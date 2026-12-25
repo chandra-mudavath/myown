@@ -1,0 +1,29 @@
+{#- Admin account menu in the header (Dec 2026, same pattern as the client portal): a pill with photo, first name and
+    a caret; the menu shows name + email, My profile, View photo (when there is one) and Log out.
+    Used by partials/header.html and the dashboard's own header. The photo is changed from the sidebar (📷). -#}
+{% from "client/_icons.html" import ci %}
+{%- set admin_email = admin.account.email if admin and admin.account else '' -%}
+<div class="account-menu-wrap">
+    <button class="account-menu-button admin-avatar-btn admin-user" type="button" aria-expanded="false" aria-label="Open admin menu">
+        {% if admin and admin.profile_picture %}
+        <img src="{{ admin.profile_picture }}" alt="" class="admin-header-avatar-img" />
+        {% else %}
+        <span class="admin-avatar" aria-hidden="true">{{ initials }}</span>
+        {% endif %}
+        <span class="admin-user__name">{{ admin_name }}</span>
+        {{ ci("chevron-down", "ci ci--sm admin-user__caret") }}
+    </button>
+    <div class="account-menu admin-account-menu" hidden>
+        <div class="admin-menu-head">
+            <strong>{{ admin_name }} {{ admin_last_name }}</strong>
+            {% if admin_email %}<small>{{ admin_email }}</small>{% endif %}
+        </div>
+        <a class="account-menu-action" href="/admin/profile">{{ ci("user", "ci ci--sm") }} My profile</a>
+        {% if admin and admin.profile_picture %}
+        <a class="account-menu-action" href="javascript:void(0)" onclick="openAvatarModal('{{ admin.profile_picture }}')">{{ ci("image", "ci ci--sm") }} View photo</a>
+        {% endif %}
+        <form action="/auth/logout" method="post">
+            <button type="submit" class="account-menu-action account-menu-action--danger">{{ ci("logout", "ci ci--sm") }} Log out</button>
+        </form>
+    </div>
+</div>

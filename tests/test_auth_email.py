@@ -72,30 +72,71 @@ def _account(env, email):
 
 # ── Forgot / reset password ─────────────────────────────────────────────────
 
-def test_forgot_password_emails_a_link_instead_of_opening_the_reset_page(env):
-    client = TestClient(app)
-    r = client.post("/auth/forgot-password", data={"email": "client@x.test"}, follow_redirects=False)
-    assert r.status_code == 200 and "sent it a link to reset the password" in r.text
-    [(to, _, template, ctx)] = env["sent"]
-    assert (to, template) == ("client@x.test", "password_reset")
-    assert ctx["link"].startswith("http://testserver/auth/reset-password?token=")
+def _form_token(html: str) -> str:
+    return re.search(r'name="token" value="([\w-]+)"', html).group(1)
 
-    r = client.post("/auth/reset-password", data={"token": _token(ctx["link"]), "new_password": "N3w!password",
+
+def _add_staff(env, email="sam@x.test"):
+    db = env["Session"]()
+    db.add(AuthAccount(email=email, password_hash=hash_password(PASSWORD), account_type=AccountType.STAFF,
+                       is_active=True, is_verified=True))
+    db.commit()
+    db.close()
+
+
+def test_client_forgot_password_opens_the_new_password_form_without_an_email(env):
+    # Clients often sign up with a placeholder email, so nothing is sent (user decision, Dec 2026)
+    client = TestClient(app)
+    r = client.post("/auth/forgot-password", data={"email": " Client@X.test "})
+    assert r.status_code == 200 and 'name="new_password"' in r.text and 'name="confirm_password"' in r.text
+    assert r.headers["cache-control"] == "no-store" and env["sent"] == []
+
+    token = _form_token(r.text)
+    r = client.post("/auth/reset-password", data={"token": token, "new_password": "N3w!password",
                                                   "confirm_password": "N3w!password"})
     assert "Password updated" in r.text
     r = client.post("/auth/login", data={"username": "client@x.test", "password": "N3w!password"}, follow_redirects=False)
     assert r.status_code == 303
+    # The form works once
+    r = client.post("/auth/reset-password", data={"token": token, "new_password": "An0ther!pass",
+                                                  "confirm_password": "An0ther!pass"})
+    assert "expired or was already used" in r.text
 
 
-def test_forgot_password_gives_the_same_answer_for_unknown_emails(env):
+def test_forgot_password_says_when_the_email_has_no_account(env):
     r = TestClient(app).post("/auth/forgot-password", data={"email": "nobody@x.test"})
-    assert r.status_code == 200 and "sent it a link to reset the password" in r.text
+    assert r.status_code == 200 and "This email doesn&#39;t exist. Please sign up or create an account." in r.text
+    assert 'href="/auth/register"' in r.text and 'name="new_password"' not in r.text
     assert env["sent"] == []
 
 
+def test_forgot_password_for_a_deactivated_client_does_not_open_the_form(env):
+    db = env["Session"]()
+    db.query(AuthAccount).filter(AuthAccount.email == "client@x.test").one().is_active = False
+    db.commit()
+    db.close()
+    r = TestClient(app).post("/auth/forgot-password", data={"email": "client@x.test"})
+    assert "deactivated" in r.text and 'name="new_password"' not in r.text
+
+
+def test_staff_forgot_password_still_emails_a_link(env):
+    _add_staff(env)
+    client = TestClient(app)
+    r = client.post("/auth/forgot-password", data={"email": "sam@x.test"}, follow_redirects=False)
+    assert r.status_code == 200 and "sent it a link to reset the password" in r.text
+    assert 'name="new_password"' not in r.text
+    [(to, _, template, ctx)] = env["sent"]
+    assert (to, template) == ("sam@x.test", "password_reset")
+    assert ctx["link"].startswith("http://testserver/auth/reset-password?token=")
+    r = client.post("/auth/reset-password", data={"token": _token(ctx["link"]), "new_password": "N3w!password",
+                                                  "confirm_password": "N3w!password"})
+    assert "Password updated" in r.text
+
+
 def test_reset_links_use_public_base_url(env, monkeypatch):
+    _add_staff(env)
     monkeypatch.setattr(settings, "PUBLIC_BASE_URL", "https://app.covrenttax.com/")
-    TestClient(app).post("/auth/forgot-password", data={"email": "client@x.test"})
+    TestClient(app).post("/auth/forgot-password", data={"email": "sam@x.test"})
     assert env["sent"][0][3]["link"].startswith("https://app.covrenttax.com/auth/reset-password?token=")
 
 

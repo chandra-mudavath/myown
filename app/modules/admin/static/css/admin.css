@@ -1157,3 +1157,34 @@ html[data-theme="dark"] .admin-header-brand .portal-mark { background: #fff; bor
 }
 /* Very narrow phones: no room for the page name next to the header buttons — a 2-letter stub ("C.") helps no one */
 @media (max-width: 360px) { .admin-crumb { display: none; } }
+
+/* Sidebar logo stays at the top while the menu under it scrolls (admin + HR, Dec 2026). The sidebar has 24px top
+   padding, so the logo sticks at -24px to sit flush with the top edge, on the sidebar's own background. */
+.admin-sidebar > .admin-brand { position: sticky; top: -24px; z-index: 3; margin-top: -24px; padding-top: 24px; background: var(--side-bg); }
+.admin-sidebar > .admin-drawer-close { z-index: 4; }  /* above the sticky logo */
+@media (max-width: 1023px) {
+    .admin-sidebar > .admin-brand { top: -18px; margin-top: -18px; padding-top: 18px; }  /* the drawer has 18px top padding */
+}
+
+/* Header account menu (Dec 2026, same pattern as the client portal): a pill with photo, first name and a caret; the
+   menu opens under it, right-aligned, with name + email on top. */
+.admin-user { display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s; }
+.admin-user:hover, .admin-user[aria-expanded="true"] { border-color: var(--brand); background: var(--brand-soft); }
+.admin-user .admin-avatar, .admin-user .admin-header-avatar-img { width: 30px; height: 30px; border: 0; font-size: .7rem; }
+.admin-user__name { color: var(--ink); font: 600 .86rem var(--font-body); white-space: nowrap; }
+.admin-user__caret { width: 16px; height: 16px; color: var(--muted); transition: transform .2s; }
+.admin-user[aria-expanded="true"] .admin-user__caret { transform: rotate(180deg); }
+.admin-account-menu { left: auto; right: 0; transform: none; min-width: 230px; padding: 6px; border-radius: 14px; }
+.admin-menu-head { display: flex; flex-direction: column; min-width: 0; margin-bottom: 4px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); }
+.admin-menu-head strong { color: var(--ink); font-size: .88rem; }
+.admin-menu-head small { overflow: hidden; color: var(--muted); font-size: .76rem; text-overflow: ellipsis; white-space: nowrap; }
+.admin-account-menu .account-menu-action { width: 100%; padding: .55rem .7rem; font-weight: 500; font-family: inherit; text-align: left; }
+.admin-account-menu .account-menu-action .ci { width: 16px; height: 16px; color: var(--muted); }
+.admin-account-menu form { margin: 0; }
+.admin-account-menu .account-menu-action--danger:hover { color: #dc2626; background: rgba(220, 38, 38, .08); }
+html[data-theme="dark"] .admin-user { background: var(--surface); }
+html[data-theme="dark"] .admin-account-menu { background: var(--surface); }
+@media (max-width: 600px) {
+    .admin-user { padding: 3px; }
+    .admin-user__name, .admin-user__caret { display: none; }
+}

@@ -84,3 +84,14 @@
     sidebar.addEventListener("click", function (e) { if (e.target.closest("a")) close(false); });
     window.matchMedia("(min-width: 1024px)").addEventListener("change", function (e) { if (e.matches) close(false); });
 })();
+
+/* Header account menu (Dec 2026): the caret pill opens the menu; a click anywhere else, or Esc, closes it. */
+(function () {
+    const btn = document.querySelector(".admin-header .admin-user");
+    const menu = btn && btn.parentElement.querySelector(".admin-account-menu");
+    if (!menu) return;
+    function set(open) { btn.setAttribute("aria-expanded", String(open)); menu.hidden = !open; }
+    btn.addEventListener("click", function (e) { e.stopPropagation(); set(menu.hidden); });
+    document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) set(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) { set(false); btn.focus(); } });
+})();

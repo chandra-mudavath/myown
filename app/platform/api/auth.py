@@ -451,10 +451,31 @@ def forgot_password(
     email: str = Form(...),
     db: Session = Depends(get_db),
 ):
-    """Email a reset link. The reply is the same whether or not the account exists, so the form
-    can't be used to find out who has an account."""
+    """Clients: no email is sent. A known email goes straight to "New password + Confirm password"; an unknown one is
+    told so. Many clients sign up with a placeholder email at first, so a link would never reach them (user decision,
+    Dec 2026, made knowing that anyone who knows a client's email can now set its password).
+    Staff / Admin / HR: unchanged, a reset link is emailed and the reply is the same whether or not the account exists."""
+    email = email.strip().lower()
     account = auth_service.get_account_by_email(db, email)
-    if account and account.is_active and auth_service.can_send_password_reset(db, account):
+    if not account or account.account_type == AccountType.CLIENT:
+        if not account:
+            return templates.TemplateResponse(request, "auth/forgot-password.html", _ctx(
+                request, email=email[:254], no_account=True,
+                error="This email doesn't exist. Please sign up or create an account."))
+        if not account.is_active:
+            return templates.TemplateResponse(request, "auth/forgot-password.html", _ctx(
+                request, email=email[:254], error="This account has been deactivated. Please contact us."))
+        # The same per-account limit as reset emails: a few new-password forms per hour
+        if not auth_service.can_send_password_reset(db, account):
+            return templates.TemplateResponse(request, "auth/forgot-password.html", _ctx(
+                request, email=email[:254], error="Too many password resets for this email. Please try again in an hour."))
+        # A one-time, 15-minute token, carried only in the form (never in a URL)
+        raw_token = auth_service.create_password_reset_token(db, account)
+        resp = templates.TemplateResponse(request, "auth/reset-password.html", _ctx(request, token=raw_token))
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    if account.is_active and auth_service.can_send_password_reset(db, account):
         raw_token = auth_service.create_password_reset_token(db, account)
         link = email_service.public_url(request, f"/auth/reset-password?token={raw_token}")
         background_tasks.add_task(email_tasks.enqueue, email_tasks.send_password_reset, account.email, link,
@@ -487,7 +508,7 @@ def reset_password(
 
     success = auth_service.reset_password(db, token, new_password)
     if not success:
-        return templates.TemplateResponse(request, "auth/reset-password.html", {**ctx, "error": "Invalid or expired reset token."})
+        return templates.TemplateResponse(request, "auth/reset-password.html", {**ctx, "error": "This reset has expired or was already used. Please start again from Forgot password."})
 
     msg = "Password updated successfully! Redirecting to login..."
     login_url = str(request.url_for("login_page").include_query_params(reset=1))

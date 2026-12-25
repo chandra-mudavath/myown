@@ -8,6 +8,10 @@
 
     const portal = root.dataset.portal;
     const isClient = portal === "client";
+    // Clients never see the internal case number (FLI_…, Dec 2026). The server still sends it; it is only left out of
+    // what a client sees: a filing is "Tax year 2025" to them.
+    const noCase = (text) => (isClient ? String(text || "").replace(/\s*·\s*FLI_\w+/g, "").replace(/\bFLI_\w+/g, "").trim() : text);
+    const filingText = (c) => (isClient || !c.case_number ? `Tax year ${c.tax_year}` : `Tax year ${c.tax_year} · ${c.case_number}`);
     const POLL_THREAD_MS = 8000;
     const POLL_INBOX_MS = 30000;
     const $ = (sel, el = root) => el.querySelector(sel);
@@ -141,17 +145,17 @@
             : item.kind === "QUERY"
                 ? h("span", { class: "chat-pill " + (item.status === "open" ? "chat-pill--amber" : "chat-pill--green"), text: item.status === "open" ? "Open" : "Resolved" })
                 : h("span", { class: "chat-item__time", text: fmtTime(item.last_message_at) });
-        const caseChip = item.case && item.kind !== "CASE" ? h("span", { class: "chat-casechip", text: item.case.case_number }) : null;
+        const caseChip = item.case && item.kind !== "CASE" ? h("span", { class: "chat-casechip", text: isClient ? `Tax year ${item.case.tax_year}` : item.case.case_number }) : null;
         return h("button", {
             type: "button",
             class: "chat-item" + (item.id === state.threadId ? " is-active" : "") + (item.unread ? " is-unread" : ""),
-            dataset: { threadId: item.id, search: [item.title, item.subtitle, item.number, item.case && item.case.case_number].join(" ").toLowerCase() },
+            dataset: { threadId: item.id, search: [noCase(item.title), noCase(item.subtitle), item.number, !isClient && item.case && item.case.case_number].join(" ").toLowerCase() },
             onclick: () => openThread(item.id),
         },
             avatarFor(item),
             h("span", { class: "chat-item__main" },
-                h("span", { class: "chat-item__top" }, h("strong", { text: item.title }), caseChip),
-                h("span", { class: "chat-item__prev", text: item.preview || item.subtitle })),
+                h("span", { class: "chat-item__top" }, h("strong", { text: noCase(item.title) }), caseChip),
+                h("span", { class: "chat-item__prev", text: item.preview || noCase(item.subtitle) })),
             h("span", { class: "chat-item__side" },
                 side,
                 item.unread ? h("span", { class: "chat-unread", text: item.unread > 99 ? "99+" : String(item.unread), "aria-label": item.unread + " unread" }) : null),
@@ -194,7 +198,7 @@
                     state.inbox.filings_without_chat.map((f) => h("button", {
                         type: "button", class: "chat-btn chat-btn--soft chat-btn--sm",
                         onclick: () => openCase(f.id),
-                    }, `Tax year ${f.tax_year} · ${f.case_number}`)));
+                    }, filingText(f))));
             }
             box.append(sectionEl(s, extra));
         }
@@ -280,8 +284,8 @@
         const avatar = avatarFor(d);
         avatar.setAttribute("data-chat-head-avatar", "");
         $("[data-chat-head-avatar]").replaceWith(avatar);
-        $("[data-chat-head-title]").textContent = d.title;
-        const sub = [d.subtitle];
+        $("[data-chat-head-title]").textContent = noCase(d.title);
+        const sub = [noCase(d.subtitle)];
         if (d.kind === "QUERY" && d.owner && !isClient) sub.push("Handled by " + d.owner);
         if (d.number) sub.push(d.number);
         $("[data-chat-head-sub]").textContent = sub.filter(Boolean).join(" · ");
@@ -298,7 +302,7 @@
         const actions = $("[data-chat-head-actions]");
         actions.replaceChildren();
         const btn = (label, fn, cls = "") => h("button", { type: "button", class: "chat-btn chat-btn--sm " + cls, onclick: fn }, label);
-        if (d.case && d.case.url) actions.append(h("a", { class: "chat-btn chat-btn--sm chat-btn--soft", href: d.case.url }, d.kind === "CASE" && isClient ? "View filing" : "Open case " + d.case.case_number));
+        if (d.case && d.case.url) actions.append(h("a", { class: "chat-btn chat-btn--sm chat-btn--soft", href: d.case.url }, isClient ? "View filing" : "Open case " + d.case.case_number));
         if (d.kind === "GROUP" && (d.perms.manage || d.perms.leave)) actions.append(btn("Members", openMembers));
         if (d.perms.claim) actions.append(btn(d.owner ? "Take over" : "Claim", () => action("claim", { account_id: null })));
         if (d.perms.assign) actions.append(btn("Assign", openAssign));
@@ -687,7 +691,7 @@
             const [{ topics }, { cases }] = await Promise.all([api("/chat/api/topics"), api("/chat/api/cases")]);
             $("[data-ask-topic]", d).replaceChildren(...topics.map((t) => h("option", { value: t.id, text: t.name })));
             $("[data-ask-case]", d).replaceChildren(h("option", { value: "", text: "Not about a specific filing" }),
-                ...cases.map((c) => h("option", { value: c.id, text: `Tax year ${c.tax_year} · ${c.case_number}` })));
+                ...cases.map((c) => h("option", { value: c.id, text: filingText(c) })));
         } catch (err) { toast(err.message); return; }
         d.showModal();
     }

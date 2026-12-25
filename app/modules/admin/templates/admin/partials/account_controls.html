@@ -37,7 +37,7 @@
             </form>
             {% endif %}
             <form method="post" action="/admin/accounts/{{ target.id }}/reset-password" data-confirm="Reset the password for {{ target.email }}? Their current password stops working and they're signed out." onsubmit="return confirm(this.dataset.confirm);">
-                <button type="submit" class="admin-mini-btn">Reset password</button>
+                <button type="submit" class="admin-mini-btn">Reset Password</button>
             </form>
             {% if locked_until or target.failed_login_count %}
             <form method="post" action="/admin/accounts/{{ target.id }}/unlock">

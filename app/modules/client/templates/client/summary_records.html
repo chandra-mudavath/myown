@@ -17,12 +17,11 @@
     {% if records %}
     <div class="cx-table-wrap">
         <table class="cx-table">
-            <thead><tr><th>Tax year</th><th>Case</th><th>Filing type</th><th>Filed on</th><th>Est. refund / due</th><th>Status</th></tr></thead>
+            <thead><tr><th>Tax year</th><th>Filing type</th><th>Filed on</th><th>Est. refund / due</th><th>Status</th></tr></thead>
             <tbody>
                 {% for r in records %}
                 <tr>
                     <td><strong>{{ r.year }}</strong></td>
-                    <td class="cx-mono">{{ r.case_number }}</td>
                     <td>{{ r.type or '—' }}</td>
                     <td>{{ r.filed_on.strftime('%b %d, %Y') if r.filed_on else '—' }}</td>
                     <td>{{ r.refund | signed_money if r.refund is not none else '—' }}</td>

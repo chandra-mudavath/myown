@@ -90,8 +90,8 @@ def test_production_refuses_development_defaults():
 
 def test_reset_password_needs_a_strong_password_and_clears_the_lock(env):
     client = TestClient(app)
-    client.post("/auth/forgot-password", data={"email": "client@x.test"})
-    token = _token(env["sent"][-1][3]["link"])
+    r = client.post("/auth/forgot-password", data={"email": "client@x.test"})
+    token = re.search(r'name="token" value="([\w-]+)"', r.text).group(1)
     db = env["Session"]()
     acc = db.query(AuthAccount).filter(AuthAccount.email == "client@x.test").one()
     acc.failed_login_count = 5
@@ -104,12 +104,12 @@ def test_reset_password_needs_a_strong_password_and_clears_the_lock(env):
     assert _account(env, "client@x.test").failed_login_count == 0
 
 
-def test_reset_emails_are_limited_per_account(env):
+def test_client_password_resets_are_limited_per_account(env):
     client = TestClient(app)
-    for _ in range(5):
-        r = client.post("/auth/forgot-password", data={"email": "client@x.test"})
-        assert "If an account exists" in r.text  # same answer every time
-    assert len(env["sent"]) == auth_service.PASSWORD_RESET_EMAILS_PER_HOUR
+    for _ in range(auth_service.PASSWORD_RESET_EMAILS_PER_HOUR):
+        assert 'name="new_password"' in client.post("/auth/forgot-password", data={"email": "client@x.test"}).text
+    r = client.post("/auth/forgot-password", data={"email": "client@x.test"})
+    assert "Too many password resets" in r.text and 'name="new_password"' not in r.text
 
 
 def test_many_wrong_sign_ins_from_one_ip_are_blocked(env):

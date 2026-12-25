@@ -14,6 +14,31 @@
         },
     };
 
+    // ── Sidebar keeps its place ─────────────────────────
+    // Every tab is a new page, so the menu used to jump back to the top and the tab you were on (Download Tax Docs,
+    // near the bottom) was out of sight. The menu's scroll position is kept for the next page, and the open tab is
+    // always brought into view. Only the menu scrolls, never the page.
+    const nav = document.querySelector(".cx-nav");
+    if (nav) {
+        const KEY = "cx-nav-scroll";
+        try {
+            const saved = Number(window.sessionStorage.getItem(KEY));
+            if (saved) nav.scrollTop = saved;
+        } catch { /* storage unavailable */ }
+        const current = nav.querySelector(".cx-nav__item.is-active");
+        if (current) {
+            const box = nav.getBoundingClientRect(), item = current.getBoundingClientRect();
+            if (item.top < box.top || item.bottom > box.bottom) {
+                nav.scrollTop += item.top - box.top - (box.height - item.height) / 2;  // centre it in the menu
+            }
+        }
+        const remember = () => {
+            try { window.sessionStorage.setItem(KEY, String(nav.scrollTop)); } catch { /* storage unavailable */ }
+        };
+        nav.addEventListener("click", remember);
+        window.addEventListener("pagehide", remember);
+    }
+
     // ── Toast ───────────────────────────────────────────
     const toastEl = document.querySelector("[data-cx-toast]");
     let toastTimer;

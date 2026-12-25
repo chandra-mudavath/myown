@@ -63,7 +63,8 @@ def test_dashboard_lists_employees_and_opens_one_with_sidebar_tabs(env):
     sid = _staff_id(env, "ravi@covrenttax.com")
     page = hr.get("/hr/dashboard").text
     assert "Total employees" in page and f'/hr/employees/{sid}' in page
-    assert "hr.asha@" not in page  # HR people aren't employees in this list
+    # HR people aren't employees in this list (their own email is only in the header's account menu)
+    assert "hr.asha@" not in page.split("</header>", 1)[1]
 
     page = hr.get(f"/hr/employees/{sid}").text
     assert "All employees" in page and 'data-hr-picker' in page

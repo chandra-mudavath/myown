@@ -14,7 +14,7 @@
             <h2 class="cx-hero__title" id="hero-title"><span data-cx-greeting>Hello</span>, {{ dashboard.display_name }}</h2>
             <p class="cx-hero__text">
                 {% if f %}
-                Your {{ selected_year }} return <strong>{{ f.case_id }}</strong> is <strong>{{ f.status | lower }}</strong>.
+                Your {{ selected_year }} return is <strong>{{ f.status | lower }}</strong>.
                 {{ dashboard.stages_done }} of {{ dashboard.filing_stages | length }} filing stages are complete.
                 {% else %}
                 You haven't started a return for tax year {{ selected_year }} yet. Start a filing and we'll guide you through each stage.
@@ -65,7 +65,7 @@
                 <div class="cx-card__head">
                     <div>
                         <h2 class="cx-card__title" id="stages-title">{{ ci("stage") }} Tax-year {{ selected_year }} <span class="cx-accent">filing stages</span></h2>
-                        <p class="cx-card__sub">Complete each stage in order. We'll mark them off as your tax team progresses.</p>
+                        <p class="cx-card__sub">Fill in each section. It shows Complete once all its required details are in.</p>
                     </div>
                     <span class="cx-badge cx-badge--pending cx-badge--plain">{{ dashboard.stages_pct }}%</span>
                 </div>
@@ -85,7 +85,8 @@
                         </span>
                         {{ status_badge(stage.status) }}
                         <a class="cx-btn cx-btn--sm {% if is_current %}cx-btn--primary{% else %}cx-btn--ghost{% endif %}" href="{{ stage.url }}">
-                            {% if stage.status == "complete" %}View{% elif is_current %}Continue{% else %}Open{% endif %} {{ ci("arrow-right", "ci ci--sm") }}
+                            {#- Complete → View, Pending → Continue (user, Dec 2026; pending rows after the first said Open) -#}
+                            {% if stage.status == "complete" %}View{% else %}Continue{% endif %} {{ ci("arrow-right", "ci ci--sm") }}
                         </a>
                     </li>
                     {% endfor %}
@@ -126,7 +127,8 @@
                 <div class="cx-card__body">
                     {% if f %}
                     <dl class="cx-kv">
-                        <div><dt>Case ID</dt><dd class="cx-mono">{{ f.case_id }}</dd></div>
+                        {#- The internal case number (FLI_…) is never shown to clients (Dec 2026) -#}
+                        <div><dt>Tax year</dt><dd>{{ selected_year }}</dd></div>
                         <div><dt>Filing type</dt><dd>{{ f.filing_type | replace("_", " ") | title }}</dd></div>
                         <div><dt>Created</dt><dd>{{ f.created_date }}</dd></div>
                         <div><dt>Last updated</dt><dd>{{ f.last_updated }}</dd></div>
