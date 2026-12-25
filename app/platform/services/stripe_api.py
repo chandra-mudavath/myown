@@ -11,6 +11,7 @@ import hmac
 import json
 import time
 from decimal import Decimal
+from urllib.parse import urlencode
 
 import httpx
 
@@ -57,9 +58,13 @@ def _call(method: str, path: str, data: dict | None = None, idempotency_key: str
     headers = {"Stripe-Version": API_VERSION}
     if idempotency_key:
         headers["Idempotency-Key"] = idempotency_key  # a retried request with the same key isn't done twice
+    body = None
+    if data and method != "GET":
+        # Encoded here: httpx 0.28 treats a list of pairs passed as data= as raw bytes and fails (500 on live, Dec 2026)
+        body = urlencode(_form(data))
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
     r = httpx.request(method, f"{API}{path}", auth=(settings.STRIPE_SECRET_KEY, ""), headers=headers, timeout=30,
-                      params=_form(data) if data and method == "GET" else None,
-                      data=_form(data) if data and method != "GET" else None)
+                      params=_form(data) if data and method == "GET" else None, content=body)
     if r.status_code >= 400:
         try:
             err = r.json().get("error") or {}

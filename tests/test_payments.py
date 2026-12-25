@@ -481,3 +481,42 @@ def test_verify_event_signature():
             stripe_api.verify_event(body + b" ", f"t={t},v1={sig}", now=t)  # body changed
     finally:
         settings.STRIPE_WEBHOOK_SECRET = settings_secret
+
+
+def test_stripe_call_sends_a_form_body(monkeypatch):
+    """The request is built by httpx itself, so a body httpx can't encode fails here (live 500, Dec 2026: a list of
+    pairs passed as data= made httpx 0.28 raise TypeError when starting Checkout)."""
+    import httpx
+    from urllib.parse import parse_qs
+    from app.platform.services import stripe_api
+    sent = {}
+
+    def fake_request(method, url, **kw):
+        auth = kw.pop("auth")
+        kw.pop("timeout")
+        req = httpx.Request(method, url, **kw)
+        sent.update(method=method, url=str(req.url), body=req.read().decode(), headers=req.headers, auth=auth)
+        return httpx.Response(200, json={"id": "cs_1", "url": "https://checkout.stripe.com/c/cs_1"}, request=req)
+
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
+    monkeypatch.setattr(settings, "STRIPE_STATEMENT_DESCRIPTOR", "TAX FEE")
+    monkeypatch.setattr(httpx, "request", fake_request)
+    session_id, url = stripe_api.create_checkout_session(
+        amount=Decimal("1.00"), description="CovrentTax invoice INV-1", payment_id="p1", payment_number="PAY-1",
+        reference="INV-1", customer_email="a@example.com", success_url="https://x/ok?s={CHECKOUT_SESSION_ID}",
+        cancel_url="https://x/cancel")
+    assert (session_id, url) == ("cs_1", "https://checkout.stripe.com/c/cs_1")
+    form = parse_qs(sent["body"])
+    assert sent["headers"]["content-type"] == "application/x-www-form-urlencoded"
+    assert sent["headers"]["idempotency-key"] == "checkout-PAY-1"
+    assert form["line_items[0][price_data][unit_amount]"] == ["100"]
+    assert form["payment_intent_data[metadata][payment_id]"] == ["p1"]
+    assert form["payment_intent_data[statement_descriptor_suffix]"] == ["TAX FEE"]
+    assert form["success_url"] == ["https://x/ok?s={CHECKOUT_SESSION_ID}"]
+
+    stripe_api.get_checkout_session("cs_1")  # GET: the fields go in the query string, no body
+    assert sent["method"] == "GET" and sent["body"] == ""
+    assert "expand%5B0%5D=payment_intent.latest_charge.balance_transaction" in sent["url"]
+
+    stripe_api.create_refund("pi_1", Decimal("1.00"), "refund-1")
+    assert parse_qs(sent["body"]) == {"payment_intent": ["pi_1"], "amount": ["100"], "reason": ["requested_by_customer"]}
