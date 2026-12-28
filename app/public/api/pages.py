@@ -77,15 +77,14 @@ def disclaimer(request: Request):
 # US details are the ones in the footer (partials/landing_footer.html); keep the two in step.
 BRANCHES = [
     {"key": "us", "flag": "us", "name": "United States", "tag": "Corporate Office", "currency": "USD",
-     # Street line "324 Aspen Way" hidden for now (user, Dec 2026); add it back as the first item to show it again.
-     "address": ["Lavon, Texas 75166", "USA"],
+     # Only the number "324" is shown of the street line "324 Aspen Way" (user, Dec 28 2026).
+     "address": ["324, Lavon, Texas 75166", "USA"],
      "phone": "+1 (945) 378-5068", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 AM – 6 PM EST",
      "map_query": "324 Aspen Way, Lavon, TX 75166"},
-    # India office address (client, Nov 2026). Phone: blank (not shown) until the India line is set up — the US
-    # number is not shown here any more (user, Dec 2026; replaces FIX-13). TODO: India phone and hours.
+    # India office address (client, Nov 2026); India phone and IST hours (user, Dec 28 2026).
     {"key": "in", "flag": "in", "name": "India", "tag": "Indian Office", "currency": "INR",
      "address": ["3rd Floor, 6-3-347/N/1, N.V Plaza", "Dwarakapuri Colony, Panjagutta", "Hyderabad, Telangana 500082", "India"],
-     "phone": "", "email": "info@covrenttax.com", "hours": "",
+     "phone": "+91 97045 51151", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 PM – 6 AM IST",
      "map_query": "N.V Plaza, 6-3-347/N/1, Dwarakapuri Colony, Panjagutta, Hyderabad, Telangana 500082"},
 ]
 
