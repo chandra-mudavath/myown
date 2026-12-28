@@ -4,45 +4,44 @@
 {% set page_section = "Review & File" %}
 {% set page_title = "Download Tax Docs" %}
 {% set page_subtitle = "Your filed returns and IRS acceptance receipts, ready to download once processing is complete." %}
-{#- The kinds come from document_review.FINAL_KINDS; the tax team uploads each one (WF-11) -#}
-{% set packets = final_kinds | default([]) %}
-{% set uploaded = final_docs | default({}) %}
+{#- Only what the tax team uploaded, as a table (client feedback, Dec 2026). Was every kind in FINAL_KINDS
+    listed with "Not available yet" / Locked until it was uploaded (WF-11). -#}
+{% set rows = final_rows | default([]) %}
 
 {% block page %}
 <section class="cx-card" aria-labelledby="final-title">
     <div class="cx-card__head">
         <div>
             <h2 class="cx-card__title" id="final-title">{{ ci("download") }} Final tax <span class="cx-accent">documents: {{ selected_year }}</span></h2>
-            <p class="cx-card__sub">Documents unlock as each one becomes available.</p>
+            <p class="cx-card__sub">Your tax team uploads these once your return is filed.</p>
         </div>
     </div>
     <div class="cx-table-wrap">
-        <table class="cx-table cx-table--stack">
-            <thead><tr><th>Document</th><th>Status</th><th style="text-align:right;">Download</th></tr></thead>
+        <table class="cx-table">
+            <thead><tr><th>S.No</th><th>Document Name</th><th>Document Type</th><th>Uploaded Date</th><th>Comments</th><th>Action</th></tr></thead>
+            {% if rows %}
             <tbody>
-                {% for title, text in packets %}
+                {% for r in rows %}
+                {% set d = r.doc %}
                 <tr>
-                    <td>
-                        <div class="cx-table__file">
-                            <span class="cx-fileicon">{{ ci("file") }}</span>
-                            <div><span>{{ title }}</span><div class="cx-muted" style="font-size:0.78rem;font-weight:400;">{{ text }}</div></div>
-                        </div>
-                    </td>
-                    {% set d = uploaded.get(title) %}
-                    {% if d %}
-                    <td><span class="cx-badge cx-badge--complete">Ready · {{ d.uploaded_at.strftime('%b %d, %Y') }}</span></td>
-                    <td><div class="cx-table__actions">
-                        <a class="cx-btn cx-btn--sm cx-btn--ghost" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download?inline=true" target="_blank" rel="noopener" aria-label="View {{ title }}">{{ ci("eye", "ci ci--sm") }} View</a>
-                        <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download" download aria-label="Download {{ title }}">{{ ci("download", "ci ci--sm") }} Download</a>
-                    </div></td>
-                    {% else %}
-                    <td><span class="cx-badge">Not available yet</span></td>
-                    <td><div class="cx-table__actions"><button class="cx-btn cx-btn--sm" type="button" disabled>{{ ci("lock", "ci ci--sm") }} Locked</button></div></td>
-                    {% endif %}
+                    <td class="cx-muted">{{ loop.index }}</td>
+                    <td>{{ d.document_name }}</td>
+                    <td>{{ r.type or "—" }}</td>
+                    <td class="cx-muted">{{ d.uploaded_at.strftime('%b %d, %Y') }}</td>
+                    <td><span class="cx-reviewtable__comment">{{ r.comment or "—" }}</span></td>
+                    <td><a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download" download aria-label="Download {{ d.document_name }}">{{ ci("download", "ci ci--sm") }} Download</a></td>
                 </tr>
                 {% endfor %}
             </tbody>
+            {% endif %}
         </table>
     </div>
+    {% if not rows %}
+    <div class="cx-empty">
+        <span class="cx-empty__icon">{{ ci("file") }}</span>
+        <h3>No documents <span class="cx-accent">yet</span></h3>
+        <p>Your filed return, IRS acceptance and other final copies appear here once your tax team uploads them.</p>
+    </div>
+    {% endif %}
 </section>
 {% endblock %}

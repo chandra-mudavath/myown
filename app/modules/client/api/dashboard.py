@@ -104,7 +104,9 @@ def build_tab_checklist(db: Session, client: Client | None, filing: TaxFiling | 
         ("Tax Notes", "/client/tax-notes", notes_status == "complete"),
         ("Upload Documents", "/client/documents", bool(docs) and "rejected_reupload_requested" not in docs),
         ("Make Payment", "/client/make-payment", "paid" in invoices and not invoices & set(payments.OPEN)),
-        ("Bank Details", "/client/bank-details", intake.BANK in rows),
+        # paper check, or at least one account saved (up to 3 since Dec 2026)
+        ("Bank Details", "/client/bank-details", intake.BANK in rows and (
+            (rows[intake.BANK].data or {}).get("refund_method") == "check" or bool(intake.bank_accounts(rows[intake.BANK].data)))),
         ("FBAR", "/client/fbar", submitted(intake.FBAR)),
         ("E-File Authorization", "/client/efile-authorization", submitted(intake.EFILE)),
     ]
@@ -355,7 +357,10 @@ def client_dashboard(
         else 0
     )
     # Personal Info from the profile; Tax Notes from the saved answers (submitted = both sheets done)
-    profile_fields = [client.first_name, client.phone, client.date_of_birth, client.address_line_1, client.city, client.country] if client else []
+    # + the year's filing status (Taxpayer details, client feedback Dec 2026); saving it checks the spouse details too
+    spouse_row = intake.section(db, filing_record, intake.SPOUSE)
+    profile_fields = [client.first_name, client.phone, client.date_of_birth, client.address_line_1, client.city, client.country,
+                      intake.filing_status_of(spouse_row.data if spouse_row else None)] if client else []
     filled = sum(1 for v in profile_fields if v)
     personal_status = "complete" if profile_fields and filled == len(profile_fields) else "in_progress" if filled else "not_started"
     notes_row = intake.section(db, filing_record, intake.TAX_NOTES)

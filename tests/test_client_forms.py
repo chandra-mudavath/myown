@@ -85,9 +85,9 @@ def test_efile_authorization_is_saved_and_shown_to_staff(env):
     row, filing_id = _section(env, intake.EFILE)
     assert row.data["taxpayer_pin"] == "12345" and row.submitted_at
     assert "Signed" in client.get("/client/efile-authorization").text
-    # PINs are masked until someone on the case asks to see them (tester report, Dec 2026)
+    # PINs shown in full to staff, assigned to the case or not (client feedback, Dec 2026)
     staff_page = as_(env, "staff").get(f"/staff/cases/{filing_id}").text
-    assert "12345" not in staff_page and "•••••" in staff_page
+    assert "12345" in staff_page and "•••••" not in staff_page
 
 
 def test_efile_needs_consent(env):
@@ -131,9 +131,12 @@ def test_fbar_parts_are_saved_and_numbers_masked(env):
     assert [a["institution"] for a in row.data["accounts"]] == ["HDFC Bank"]
     assert row.data["accounts"][0]["max_value"] == "12500.50" and row.data["no_joint"] is True and row.submitted_at
     page = client.get("/client/fbar").text
-    assert "Saved •••• 6789" in page and "123456789" not in page and "50100123456789" not in page
+    # the client sees the last 4 digits only (Dec 2026)
+    # (123-45-6789 is also the example in the hint text, so look for it as a value)
+    assert "Saved •••• 6789" in page and "123456789" not in page and 'value="123-45-6789"' not in page and "50100123456789" not in page
     staff_page = as_(env, "staff").get(f"/staff/cases/{filing_id}").text
-    assert "HDFC Bank" in staff_page and "123456789" not in staff_page and "said they have none" in staff_page
+    assert "HDFC Bank" in staff_page and "123-45-6789" in staff_page and "said they have none" in staff_page
+    assert "50100123456789" in staff_page  # staff see account numbers in full (Dec 2026)
 
 
 def test_fbar_submit_needs_part_one(env):
@@ -147,10 +150,10 @@ def test_residency_and_dependents_are_saved_per_year(env):
                                                        "first_entry": "2019-08-01", "days_183": "yes",
                                                        "prev1_type": "F1", "prev1_from": "2019-08-01", "prev1_to": "2022-09-30"},
                     follow_redirects=False)
-    assert r.headers["location"].endswith("#marital")  # Marital status comes next (Nov 2026)
+    assert r.headers["location"].endswith("#dependents")  # then Dependents (Marital status moved into Taxpayer details, Dec 2026)
     client.post("/client/profile/dependents", data={"dep_first": "Anya", "dep_last": "T", "dep_rel": "Daughter",
                                                     "dep_dob": "2020-01-02", "dep_id": "ssn", "dep_id_number": "123-45-6789",
-                                                    "dep_months": "12"})
+                                                    "dep_months": "12", "dep_visa": "US citizen"})
     client.post("/client/profile/dependents", data={"dep_first": "Ravi", "dep_last": "T", "dep_rel": "Son", "dep_id": "applying"})
     assert "error=" in client.post("/client/profile/dependents", data={"dep_first": "X", "dep_last": "Y", "dep_months": "13"},
                                    follow_redirects=False).headers["location"]

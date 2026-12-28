@@ -23,7 +23,7 @@ from app.platform.models.tax_filing import TaxFiling
 from app.platform.services import access_log, assignments, case_actions, intake, notification_reads, payments, referrals, tax_summary
 from app.platform.services.activity_feed import client_activity
 from app.platform.services.catalog import case_stages, document_categories, stage_labels
-from app.platform.services.document_review import (FINAL_CATEGORY, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
+from app.platform.services.document_review import (EFILE_CATEGORY, FINAL_CATEGORY, document_rows, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
                                                    store_upload)
 from app.platform.services.storage_service import save_profile_picture
 
@@ -77,13 +77,19 @@ def _latest_comments(db: Session, case_ids: list[str]) -> dict[str, str]:
 
 
 def _intake_context(db: Session, filing: TaxFiling | None) -> dict:
-    """What the client saved for the year: Tax Notes (readable), bank details and FBAR (numbers masked), residency,
+    """What the client saved for the year: Tax Notes (readable), bank details and FBAR (numbers in full for staff and
+    admin, client feedback Dec 2026), residency,
     dependents and the Form 8879 e-file authorization."""
     notes = intake.section(db, filing, intake.TAX_NOTES)
     bank = intake.section(db, filing, intake.BANK)
     bank_data = dict(bank.data) if bank else None
     if bank_data:
-        bank_data["account_masked"] = intake.masked(bank_data.get("account_number"))
+        # every saved account (up to 3 since Dec 2026), numbers in full for staff / admin; the tax team picks the one
+        # the refund goes to. "account_masked" / bank_name … keep the first account for the one-line summaries.
+        bank_data["accounts"] = intake.bank_accounts(bank_data)
+        first = bank_data["accounts"][0] if bank_data["accounts"] else {}
+        bank_data.update({key: first.get(key, "") for key in intake.BANK_FIELDS})
+        bank_data["account_masked"] = first.get("account_number", "")
     residency = intake.section(db, filing, intake.RESIDENCY)
     dependents = intake.section(db, filing, intake.DEPENDENTS)
     fbar = intake.section(db, filing, intake.FBAR)
@@ -93,14 +99,28 @@ def _intake_context(db: Session, filing: TaxFiling | None) -> dict:
         "tax_notes": intake.notes_summary(notes.data or {}) if notes else None, "tax_notes_row": notes,
         "bank": bank_data, "bank_row": bank, "checklist": intake.checklist(db, filing) if filing else None,
         "residency": residency.data if residency else None, "residency_row": residency,
-        "dependents": [{**d, "id_masked": intake.masked(d.get("id_number"))} for d in (dependents.data or {}).get("items") or []]
+        # visa and Applying ITIN details as for the spouse (Dec 2026), as one line each
+        "dependents": [{**d, "id_text": intake.tax_id_text(d.get("id_number")),
+                        "itin_line": " · ".join(f"{label}: {value}" for label, value in _itin_facts(d.get("itin") if d.get("id_type") == "applying" else None) if value)}
+                       for d in (dependents.data or {}).get("items") or []]
                       if dependents else None,
-        # Spouse SSN / ITIN from Personal Info → Marital status, masked (client feedback, Nov 2026)
-        "spouse_id": {"type": spouse_id.get("id_type"), "masked": intake.masked(spouse_id.get("id_number"))} if spouse_id else None,
-        "fbar": intake.fbar_summary(fbar.data if fbar else None), "fbar_row": fbar,
+        # Spouse SSN / ITIN from Personal Info → Taxpayer details, in full (client feedback, Dec 2026; was masked)
+        "spouse_id": {"type": spouse_id.get("id_type"), "text": intake.tax_id_text(spouse_id.get("id_number"))} if spouse_id else None,
+        "fbar": intake.fbar_summary(fbar.data if fbar else None, full=True), "fbar_row": fbar,
         "efile_row": intake.section(db, filing, intake.EFILE),
         **_personal_info(db, filing, spouse.data if spouse else None),
     }
+
+
+def _itin_facts(itin: dict | None) -> list[tuple[str, str | None]]:
+    """Applying ITIN: through us (with the passport / visa details) or Self (client's screens, Dec 2026)."""
+    if not itin:
+        return []
+    rows = [("Apply ITIN through", dict(intake.ITIN_VIA).get(itin.get("via"), itin.get("via")))]
+    if itin.get("via") == "covrenttax":
+        rows += [(label, _date_text(itin.get(key)) if key in ("first_entry", "passport_expiry", "visa_expiry") else itin.get(key))
+                 for key, label in intake.ITIN_FIELDS]
+    return rows
 
 
 def _date_text(value) -> str | None:
@@ -123,7 +143,7 @@ def _personal_info(db: Session, filing: TaxFiling | None, spouse_data: dict | No
     login = db.get(AuthAccount, client.account_id)
     ssn = str(client.ssn or "")
     profile_facts = [
-        ("SSN", f"•••-••-{ssn[-4:]}" if ssn else None),
+        ("SSN", intake.tax_id_text(ssn) or None),  # in full: the tax team needs it (Dec 2026)
         ("First name", client.first_name),
         ("Middle name", "No middle name" if client.no_middle_name else client.middle_name),
         ("Last name", client.last_name),
@@ -153,27 +173,39 @@ def _personal_info(db: Session, filing: TaxFiling | None, spouse_data: dict | No
     if data:
         sp = data.get("spouse") or {}
         id_type = sp.get("id_type")
+        # Filing status + spouse moved into Taxpayer details (client feedback, Dec 2026): middle name, occupation,
+        # visa and the marriage / divorce / widowed date are new; email / phone only on answers saved before that.
+        status = intake.filing_status_of(data)
+        visa = sp.get("visa")
         marital = {
             "married": data.get("married"), "saved": bool(spouse_data),
+            "filing_status": intake.FILING_STATUS_LABELS.get(status, ""),
+            "has_spouse": bool(sp) and status != "single",
             "facts": [
-                ("Filing", "Married filing separately" if data.get("filing") == "separately" else "Married filing jointly"),
                 ("First name", sp.get("first_name")),
+                ("Middle name", sp.get("middle_name")),
                 ("Last name", sp.get("last_name")),
+                ("Occupation", sp.get("occupation")),
                 ("Date of birth", _date_text(sp.get("date_of_birth"))),
-                ("SSN / ITIN", "Applying" if id_type == "applying" else
-                 (f"{(id_type or 'ssn').upper()} {intake.masked(sp.get('id_number'))}" if sp.get("id_number") else None)),
-                ("Email", sp.get("email")),
-                ("Phone", sp.get("phone")),
-            ],
+                (intake.spouse_date_label(status), _date_text(sp.get("event_date"))),
+                ("Visa type", f"Other: {sp.get('visa_other')}" if visa == "Other" else visa),
+                ("SSN / ITIN", "Applying ITIN" if id_type == "applying" else
+                 (f"{(id_type or 'ssn').upper()} {intake.tax_id_text(sp.get('id_number'))}" if sp.get("id_number") else None)),
+            ] + _itin_facts(sp.get("itin") if id_type == "applying" else None)
+              + [(label, sp.get(key)) for label, key in (("Email", "email"), ("Phone", "phone")) if sp.get(key)],
         }
     return {"profile_facts": profile_facts, "address_facts": address_facts, "marital": marital}
 
 
 def efile_pins(efile_row, reveal: bool) -> dict:
-    """Form 8879 PINs: masked unless the reader asked to see them (each reveal is logged by the caller) (E3-05)."""
+    """Form 8879 PINs: shown in full to staff and admins (client feedback, Dec 2026); masked only when reveal is False
+    (nothing signed yet). The caller logs each view (E3-05)."""
     data = (efile_row.data or {}) if efile_row else {}
     show = lambda pin: (pin if reveal else "•••••") if pin else ""  # noqa: E731
-    return {"taxpayer": show(data.get("taxpayer_pin")), "spouse": show(data.get("spouse_pin")), "shown": reveal}
+    show_ip = lambda pin: (pin if reveal else "••••••") if pin else ""  # noqa: E731  (IP PINs, Dec 2026)
+    return {"taxpayer": show(data.get("taxpayer_pin")), "spouse": show(data.get("spouse_pin")), "shown": reveal,
+            "taxpayer_ip": show_ip(data.get("taxpayer_ip_pin")), "spouse_ip": show_ip(data.get("spouse_ip_pin")),
+            "comment": data.get("comment", "")}
 
 
 def _client_nav(db: Session, filing: TaxFiling, section: str) -> dict:
@@ -688,7 +720,8 @@ def _case_view(db: Session, f: TaxFiling) -> dict:
     labels = stage_labels(db)
     client = db.query(Client).filter(Client.id == f.client_id).first()
     sections = _build_section_statuses(f)[:8]  # 09 "Documents" is shown from real uploads below
-    married = f.filing_status in ("married_jointly", "married_separately")
+    # spouse shown for married statuses, and for any other status with spouse details (Taxpayer details, Dec 2026)
+    married = f.filing_status in ("married_jointly", "married_separately", "married") or bool(f.spouse_first_name)
 
     docs = (
         db.query(FilingDocument)
@@ -820,9 +853,10 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
         return moved
     if filing:  # the case page shows bank, FBAR and e-file details
         access_log.record(db, request, account.id, "case_details_viewed", "tax_filing", filing.id)
-    # E-file PINs stay masked; the case team (and Managers) can show them, and each time is logged (E3-05)
-    can_show_pins = filing is not None and assignments.can_act(db, staff, filing.id)
-    show_pins = can_show_pins and request.query_params.get("show_pins") == "1"
+    # E-file PINs: shown to every staff member who opens the case, assigned or not (client feedback, Dec 2026; was the
+    # case team only, behind a Show button). Each view is logged (E3-05).
+    can_show_pins = filing is not None
+    show_pins = can_show_pins and bool(intake.section(db, filing, intake.EFILE))
     if show_pins:
         access_log.record(db, request, account.id, "efile_pins_viewed", "tax_filing", filing.id)
 
@@ -913,7 +947,7 @@ def staff_case_documents(
         }
         all_docs = (
             db.query(FilingDocument)
-            .filter(FilingDocument.filing_id == filing.id, FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY)))  # own sections
+            .filter(FilingDocument.filing_id == filing.id, FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY, EFILE_CATEGORY)))  # own sections
             .order_by(FilingDocument.uploaded_at.desc())
             .all()
         )
@@ -982,6 +1016,9 @@ def staff_case_documents(
             "counts": counts,
             "error": error,
             "review_docs": review_documents(db, filing.id) if filing else [],
+            # Download Tax Docs and E-File documents as tables (client feedback, Dec 2026)
+            "final_rows": document_rows(db, filing.id if filing else None, FINAL_CATEGORY),
+            "efile_rows": document_rows(db, filing.id if filing else None, EFILE_CATEGORY),
             "client_nav": _client_nav(db, filing, "documents") if filing else None,
             "checklist": intake.checklist(db, filing) if filing else None,
             "app_name": settings.APP_NAME,
@@ -1084,10 +1121,13 @@ def staff_upload_final_document(
     account: CaseStaffAccount,
     file: UploadFile = File(...),
     kind: str = Form(""),
+    document_name: str = Form(""),
+    note: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    """Upload a final tax document (filed return, IRS acceptance…) for the client to download on Final Documents (WF-11).
-    Uploading the same kind again replaces it as the next version."""
+    """Upload a final tax document (filed return, IRS acceptance…) for the client to download on Download Tax Docs (WF-11).
+    `kind` is the Document Type; the name defaults to it, and a comment can go with it (client feedback, Dec 2026).
+    Uploading the same type and name again replaces it as the next version."""
     filing = db.query(TaxFiling).filter(TaxFiling.id == filing_id).first()
     client = db.query(Client).filter(Client.id == filing.client_id).first() if filing else None
     if not filing or not client:
@@ -1100,19 +1140,61 @@ def staff_upload_final_document(
         return RedirectResponse(f"{back}?error=final_kind#final-docs", status_code=status.HTTP_303_SEE_OTHER)
     if not file.filename:
         return RedirectResponse(f"{back}?error=final_file#final-docs", status_code=status.HTTP_303_SEE_OTHER)
-    existing = next((d for d in final_documents(db, filing_id) if d.document_name == kind), None)
+    name = document_name.strip()[:120] or kind
+    existing = next((d for d in final_documents(db, filing_id)
+                     if d.document_name == name and (d.document_type or d.document_name) == kind), None)
     try:
-        doc = store_upload(db, client=client, filing=filing, file=file, category=FINAL_CATEGORY, document_name=kind,
+        doc = store_upload(db, client=client, filing=filing, file=file, category=FINAL_CATEGORY, document_name=name,
                            document_group_id=existing.document_group_id if existing else None,
-                           uploaded_by_type="staff", uploaded_by_id=account.id)
+                           uploaded_by_type="staff", uploaded_by_id=account.id, document_type=kind)
     except HTTPException as e:
         if e.status_code >= 500:
             raise
         return RedirectResponse(f"{back}?{urlencode({'error': 'final_type', 'detail': str(e.detail)[:200]})}#final-docs",
                                 status_code=status.HTTP_303_SEE_OTHER)
     doc.status = "accepted"  # final documents need no review
+    db.flush()
+    if note.strip():
+        add_comment(db, document=doc, kind="note", body=note, author_type="staff", author_account_id=account.id)
     db.commit()
     return RedirectResponse(f"{back}?saved=final#final-docs", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/cases/{filing_id}/efile-documents", name="staff_upload_efile_document")
+def staff_upload_efile_document(
+    filing_id: str,
+    account: CaseStaffAccount,
+    file: UploadFile = File(...),
+    document_name: str = Form(""),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """A document for E-File Authorization (Form 8879…), with a comment: the client downloads it, signs it and uploads
+    the signed copy there (client feedback, Dec 2026)."""
+    filing = db.query(TaxFiling).filter(TaxFiling.id == filing_id).first()
+    client = db.query(Client).filter(Client.id == filing.client_id).first() if filing else None
+    if not filing or not client:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
+    back = f"/staff/cases/{filing_id}/documents"
+    if not assignments.can_act(db, db.query(Staff).filter(Staff.account_id == account.id).first(), filing_id):
+        return RedirectResponse(f"{back}?error=team#efile-docs", status_code=status.HTTP_303_SEE_OTHER)
+    if not file.filename:
+        return RedirectResponse(f"{back}?error=efile_file#efile-docs", status_code=status.HTTP_303_SEE_OTHER)
+    try:
+        doc = store_upload(db, client=client, filing=filing, file=file, category=EFILE_CATEGORY,
+                           document_name=document_name.strip()[:120] or None, document_group_id=None,
+                           uploaded_by_type="staff", uploaded_by_id=account.id)
+    except HTTPException as e:
+        if e.status_code >= 500:
+            raise
+        return RedirectResponse(f"{back}?{urlencode({'error': 'efile_type', 'detail': str(e.detail)[:200]})}#efile-docs",
+                                status_code=status.HTTP_303_SEE_OTHER)
+    doc.status = "accepted"
+    db.flush()
+    if note.strip():
+        add_comment(db, document=doc, kind="note", body=note, author_type="staff", author_account_id=account.id)
+    db.commit()
+    return RedirectResponse(f"{back}?saved=efile#efile-docs", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/cases/{filing_id}/documents/{doc_id}/comments", name="staff_comment_document")

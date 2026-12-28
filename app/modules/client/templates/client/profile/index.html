@@ -1,5 +1,5 @@
 {% extends "client/_layout.html" %}
-{% from "client/_icons.html" import ci, yes_no %}
+{% from "client/_icons.html" import ci, yes_no, id_tip %}
 {% set active_nav = "personal_info" %}
 {% set page_section = "Personal Info" %}
 {% set page_title = "Taxpayer Details" %}
@@ -42,7 +42,7 @@
             <button class="cx-tab" role="tab" aria-controls="address">{{ ci("dashboard") }} Address &amp; contact</button>
             {#- The Contact tab was merged into this one (client feedback, Dec 2026) -#}
             <button class="cx-tab" role="tab" aria-controls="return-type">{{ ci("globe") }} Type of return</button>
-            <button class="cx-tab" role="tab" aria-controls="marital">{{ ci("user") }} Marital status</button>
+            {#- Marital status tab removed: filing status + spouse details are on Taxpayer details (client feedback, Dec 2026) -#}
             <button class="cx-tab" role="tab" aria-controls="dependents">{{ ci("users") }} Dependents</button>
         </div>
 
@@ -51,18 +51,33 @@
             <form data-form="personal" data-endpoint="/client/api/personal">
                 <div class="cx-card__head">
                     <div>
-                        <h2 class="cx-card__title" id="personal-title">{{ ci("user") }} Taxpayer <span class="cx-accent">details</span></h2>
-                        <p class="cx-card__sub">Enter your name exactly as it appears on your SSN card.</p>
+                        {#- Heading notes as the client asked (Dec 2026); the sub line "Enter your name exactly as it appears on
+                            your SSN card." said the same -#}
+                        <h2 class="cx-card__title" id="personal-title">{{ ci("user") }} Taxpayer <span class="cx-accent">Details</span> <small class="cx-card-note">(fill as per SSN / ITIN Card)</small></h2>
                     </div>
                     <button class="cx-btn cx-btn--primary cx-btn--sm edit-button" type="button">{{ ci("edit") }} Edit</button>
                 </div>
                 <div class="cx-card__body">
-                    {#- All required (client feedback, Nov 2026). The SSN is never sent back to the page: it shows masked,
-                        and leaving the box blank keeps the saved number. -#}
+                    {#- All required (client feedback, Nov 2026). Secure numbers are never sent back to the page: they show
+                        masked to the last 4 digits, and leaving the box blank keeps the saved number (Dec 2026). -#}
+                    {#- Filing status first, then the taxpayer, then the spouse (client feedback, Dec 2026). Filing status and
+                        spouse are saved for tax year {{ selected_year }}; the rest is the same for every year. -#}
+                    {% set fs = marital.get("filing_status", "") %}
+                    <div class="cx-form-grid" style="margin-bottom:1rem;">
+                        <div class="cx-field">
+                            <label class="cx-label" for="pf-filing-status">Filing status<span class="cx-req">*</span></label>
+                            <select class="cx-select" id="pf-filing-status" name="filing_status" required disabled data-filing-status
+                                    data-date-labels="{{ spouse_date_labels | tojson | forceescape }}">
+                                <option value="">Select…</option>
+                                {% for v, l in filing_statuses %}<option value="{{ v }}"{% if fs == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+                            </select>
+                            <span class="cx-hint">For tax year {{ selected_year }}, as of December 31.</span>
+                        </div>
+                    </div>
                     <div class="cx-form-grid">
                         <div class="cx-field">
-                            <label class="cx-label" for="pf-ssn">SSN<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="pf-ssn" name="ssn" inputmode="numeric" autocomplete="off" maxlength="11" pattern="\d{3}-?\d{2}-?\d{4}"
+                            <label class="cx-label" for="pf-ssn">SSN<span class="cx-req">*</span> {{ id_tip("SSN") }}</label>
+                            <input class="cx-input cx-mono" id="pf-ssn" name="ssn" title="9 digits, e.g. 123-45-6789" data-cx-taxid inputmode="numeric" autocomplete="off" maxlength="11" pattern="\d{3}-?\d{2}-?\d{4}"
                                    placeholder="{{ profile.ssn_masked or '123-45-6789' }}" {% if not profile.ssn_masked %}required{% endif %} disabled aria-describedby="ssn-hint" />
                             <span class="cx-hint" id="ssn-hint" data-ssn-hint>{% if profile.ssn_masked %}Saved as {{ profile.ssn_masked }}. Leave blank to keep it.{% else %}9 digits, as on your Social Security card.{% endif %}</span>
                         </div>
@@ -99,6 +114,89 @@
                             <label class="cx-label" for="pf-email">Login email</label>
                             <input class="cx-input" id="pf-email" value="{{ profile.email }}" readonly />
                             <span class="cx-hint">Change it from the Address &amp; contact tab.</span>
+                        </div>
+                    </div>
+
+                    {#- Spouse details: every filing status but Single (client feedback, Dec 2026; was the Marital status tab).
+                        profile.js shows / hides it and the SSN, date label and "Specify visa type" parts. -#}
+                    {% set sp = marital.get("spouse") or {} %}
+                    <div data-spouse-block {% if not fs or fs == "single" %}hidden{% endif %}>
+                        <h3 class="cx-legend" style="margin-top:1.5rem;margin-bottom:0;">Spouse Details</h3>
+                        <p class="cx-card-note" style="margin:0.2rem 0 1rem;">(fill as per SSN / ITIN Card)</p>
+                        <div class="cx-form-grid">
+                            <div class="cx-field">
+                                <span class="cx-label">Spouse SSN / ITIN<span class="cx-req">*</span></span>
+                                <div class="cx-radios">
+                                    {% for v, l in spouse_id_types %}
+                                    <label class="cx-radio"><input type="radio" name="spouse_id" value="{{ v }}" disabled {% if sp.get("id_type", "ssn") == v %}checked{% endif %} /> {{ l }}</label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <div class="cx-field" data-spouse-idnum>
+                                <label class="cx-label" for="sp-idnum"><span data-spouse-idnum-label>{{ "ITIN" if sp.get("id_type") == "itin" else "SSN" }} number</span><span class="cx-req">*</span> {{ id_tip() }}</label>
+                                <input class="cx-input cx-mono" id="sp-idnum" name="spouse_id_number" title="9 digits, e.g. 123-45-6789" data-cx-taxid data-empty-placeholder="123-45-6789" inputmode="numeric" autocomplete="off" maxlength="11"
+                                       pattern="\d{3}-?\d{2}-?\d{4}" disabled {% if not sp.get("id_masked") %}required{% endif %}
+                                       placeholder="{{ sp.id_masked if sp.get('id_masked') else '123-45-6789' }}" />
+                                <span class="cx-hint" data-spouse-id-hint>{% if sp.get("id_masked") %}Saved as {{ sp.id_masked }}. Leave blank to keep it.{% else %}9 digits.{% endif %}</span>
+                            </div>
+                            {#- Applying ITIN: through us (passport / visa details needed) or Self (client's screens, Dec 2026) -#}
+                            {% set itin = sp.get("itin") or {} %}
+                            <div class="cx-field" data-spouse-itin-via>
+                                <label class="cx-label" for="sp-itin-via">Apply ITIN through<span class="cx-req">*</span></label>
+                                <select class="cx-select" id="sp-itin-via" name="spouse_itin_via" required disabled>
+                                    <option value="">Select…</option>
+                                    {% for v, l in itin_via %}<option value="{{ v }}"{% if itin.get("via") == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <fieldset class="cx-span-2 cx-itin-box" data-spouse-itin-block>
+                                <legend>Apply ITIN through {{ app_name }}</legend>
+                                <div class="cx-form-grid">
+                                    {% for key, label in itin_fields %}
+                                    <div class="cx-field">
+                                        <label class="cx-label" for="itin-{{ key }}">{{ label }}<span class="cx-req">*</span></label>
+                                        {%- set saved_mask = itin.get(key ~ "_masked") %}
+                                        <input class="cx-input" id="itin-{{ key }}" name="itin_{{ key }}" disabled maxlength="60" {% if not saved_mask %}required{% endif %}
+                                               {% if key in ("first_entry", "passport_expiry", "visa_expiry") %}type="date"{% endif %}
+                                               {%- if saved_mask %} placeholder="Saved {{ saved_mask }} (leave blank to keep)" data-itin-secret="{{ key }}"{% else %} value="{{ itin.get(key, '') }}"{% endif %} />
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-first">First name<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="sp-first" name="spouse_first" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required disabled value="{{ sp.get('first_name', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-middle">Middle name<span class="cx-opt">Optional</span></label>
+                                <input class="cx-input" id="sp-middle" name="spouse_middle" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" disabled value="{{ sp.get('middle_name', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-last">Last name<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="sp-last" name="spouse_last" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required disabled value="{{ sp.get('last_name', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-occupation">Occupation<span class="cx-opt">Optional</span></label>
+                                <input class="cx-input" id="sp-occupation" name="spouse_occupation" maxlength="80" disabled value="{{ sp.get('occupation', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-dob">Date of birth<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="sp-dob" name="spouse_dob" type="date" required disabled value="{{ sp.get('date_of_birth', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-event"><span data-spouse-date-label>{{ spouse_date_labels.get(fs, "Date of marriage") }}</span><span class="cx-req">*</span></label>
+                                <input class="cx-input" id="sp-event" name="spouse_event_date" type="date" required disabled value="{{ sp.get('event_date', '') }}" />
+                            </div>
+                            <div class="cx-field">
+                                <label class="cx-label" for="sp-visa">Visa type<span class="cx-req">*</span></label>
+                                <select class="cx-select" id="sp-visa" name="spouse_visa" required disabled data-spouse-visa>
+                                    <option value="">Select…</option>
+                                    {% for v in spouse_visas %}<option value="{{ v }}"{% if sp.get("visa") == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="cx-field" data-spouse-visa-other>
+                                <label class="cx-label" for="sp-visa-other">Specify visa type<span class="cx-req">*</span></label>
+                                <input class="cx-input" id="sp-visa-other" name="spouse_visa_other" maxlength="60" required disabled value="{{ sp.get('visa_other', '') }}" />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -302,75 +400,7 @@
             </form>
         </section>
 
-        {# ── Marital status: moved here from Tax Notes → Income sheet (client feedback, Nov 2026) ── #}
-        {% set sp = marital.get("spouse") or {} %}
-        <section class="cx-panel cx-card" role="tabpanel" id="marital" aria-labelledby="mar-title" hidden>
-            <form method="post" action="/client/profile/marital">
-                <div class="cx-card__head">
-                    <div>
-                        <h2 class="cx-card__title" id="mar-title">{{ ci("user") }} Marital <span class="cx-accent">status</span></h2>
-                        <p class="cx-card__sub">Saved for tax year {{ selected_year }}. Your spouse's details go on a joint return.</p>
-                    </div>
-                </div>
-                <div class="cx-card__body">
-                    {% if form_for == "marital" and form_error %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ form_error }}</p></div>{% endif %}
-                    {% if form_for == "marital" and form_saved %}<div class="cx-alert cx-alert--success" role="status" style="margin-bottom:1rem;">{{ ci("check-circle") }}<p>{{ form_saved }} Your tax team can see it now.</p></div>{% endif %}
-                    <div class="cx-q cx-q--lead" style="counter-increment: none;">
-                        <span class="cx-q__text"><strong>Are you married?</strong><small>As of December 31, {{ selected_year }}.</small></span>
-                        {{ yes_no("married", marital.get("married")) }}
-                    </div>
-
-                    <div data-cx-show-when="married=yes" hidden>
-                        <h3 class="cx-legend">Filing</h3>
-                        <div class="cx-radios">
-                            <label class="cx-radio"><input type="radio" name="filing" value="jointly" {% if marital.get("filing", "jointly") != "separately" %}checked{% endif %} /> Married filing jointly</label>
-                            <label class="cx-radio"><input type="radio" name="filing" value="separately" {% if marital.get("filing") == "separately" %}checked{% endif %} /> Married filing separately</label>
-                        </div>
-
-                        <h3 class="cx-legend">Spouse details</h3>
-                        <div class="cx-form-grid cx-form-grid--3">
-                            <div class="cx-field">
-                                <label class="cx-label" for="sp-first">First name<span class="cx-req">*</span></label>
-                                <input class="cx-input" id="sp-first" name="spouse_first" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required value="{{ sp.get('first_name', '') }}" />
-                            </div>
-                            <div class="cx-field">
-                                <label class="cx-label" for="sp-last">Last name<span class="cx-req">*</span></label>
-                                <input class="cx-input" id="sp-last" name="spouse_last" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" maxlength="50" required value="{{ sp.get('last_name', '') }}" />
-                            </div>
-                            <div class="cx-field">
-                                <label class="cx-label" for="sp-dob">Date of birth</label>
-                                <input class="cx-input" id="sp-dob" name="spouse_dob" type="date" value="{{ sp.get('date_of_birth', '') }}" />
-                            </div>
-                            <div class="cx-field">
-                                <label class="cx-label">ID type</label>
-                                <div class="cx-radios">
-                                    {% for v, l in (("ssn", "SSN"), ("itin", "ITIN"), ("applying", "Applying")) %}
-                                    <label class="cx-radio"><input type="radio" name="spouse_id" value="{{ v }}" {% if sp.get("id_type", "ssn") == v %}checked{% endif %} /> {{ l }}</label>
-                                    {% endfor %}
-                                </div>
-                            </div>
-                            <div class="cx-field" data-cx-show-when="spouse_id=ssn|itin">
-                                <label class="cx-label" for="sp-idnum">SSN / ITIN<span class="cx-req">*</span></label>
-                                <input class="cx-input cx-mono" id="sp-idnum" name="spouse_id_number" inputmode="numeric" maxlength="11"
-                                       pattern="\d{3}-?\d{2}-?\d{4}" {% if not sp.get("id_masked") %}required{% endif %}
-                                       placeholder="{{ 'Saved: ' ~ sp.id_masked ~ ' (leave blank to keep)' if sp.get('id_masked') else '123-45-6789' }}" />
-                            </div>
-                            <div class="cx-field">
-                                <label class="cx-label" for="sp-email">Email<span class="cx-opt">Optional</span></label>
-                                <input class="cx-input" id="sp-email" name="spouse_email" type="email" pattern="[A-Za-z][A-Za-z0-9._+\-]*@[A-Za-z][A-Za-z0-9\-]*(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}" title="Start with a letter, e.g. name@gmail.com" maxlength="120" value="{{ sp.get('email', '') }}" />
-                            </div>
-                            <div class="cx-field">
-                                <label class="cx-label" for="sp-phone">Phone<span class="cx-opt">Optional</span></label>
-                                <input class="cx-input" id="sp-phone" name="spouse_phone" type="tel" maxlength="25" value="{{ sp.get('phone', '') }}" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="cx-card__foot">
-                    <button class="cx-btn cx-btn--primary" type="submit">Save &amp; continue {{ ci("arrow-right", "ci ci--sm") }}</button>
-                </div>
-            </form>
-        </section>
+        {#- Marital status section removed (client feedback, Dec 2026): it is part of Taxpayer details above. -#}
 
         {# ── Dependents: saved per tax year (was UI only) ── #}
         <section class="cx-panel cx-card" role="tabpanel" id="dependents" aria-labelledby="dep-title" hidden>
@@ -380,65 +410,129 @@
                     <p class="cx-card__sub">Children or relatives you support who may qualify for credits.</p>
                 </div>
             </div>
+            {#- Saved dependents with Edit / Delete; SSN / ITIN in full for the client (client feedback, Dec 2026) -#}
+            {% set dep_editing = dep_edit_index is not none %}
+            {% set de = dependents[dep_edit_index] if dep_editing else {} %}
             {% if dependents %}
             <div class="cx-card__body">
-                <ul class="cx-checklist">
+                {#- A small table per dependent, label / value pairs (client feedback, Dec 2026; was one summary line each) -#}
+                <div class="cx-deplist">
                     {% for d in dependents %}
-                    <li>{{ ci("user") }}<div><strong>{{ d.first_name }} {{ d.last_name }}</strong><span>{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · {{ 'Applying for an ID' if d.id_type == 'applying' else (d.id_type or 'ssn') | upper ~ (' ' ~ d.id_masked if d.id_masked else '') }}{% if d.months %} · {{ d.months }} months with you{% endif %}</span></div>
-                        <form method="post" action="/client/profile/dependents" style="margin-left:auto;">
-                            <input type="hidden" name="action" value="remove" /><input type="hidden" name="index" value="{{ loop.index0 }}" />
-                            <button class="cx-btn cx-btn--ghost cx-btn--sm" type="submit">Remove</button>
-                        </form>
-                    </li>
+                    {% set dob = (d.date_of_birth or '').split('-') %}
+                    <div class="cx-deptable{% if dep_editing and loop.index0 == dep_edit_index %} is-editing{% endif %}">
+                        <div class="cx-deptable__head">
+                            <strong>Dependent # {{ loop.index }}</strong>
+                            <div class="cx-banklist__actions">
+                                <a class="cx-btn cx-btn--ghost cx-btn--sm" href="/client/profile?edit_dep={{ loop.index0 }}#dependents">{{ ci("edit", "ci ci--sm") }} Edit</a>
+                                <form method="post" action="/client/profile/dependents" onsubmit="return confirm('Delete this dependent?');">
+                                    <input type="hidden" name="action" value="remove" /><input type="hidden" name="index" value="{{ loop.index0 }}" />
+                                    <button class="cx-btn cx-btn--ghost cx-btn--sm cx-btn--danger-text" type="submit">{{ ci("trash", "ci ci--sm") }} Delete</button>
+                                </form>
+                            </div>
+                        </div>
+                        <dl class="cx-deptable__grid">
+                            <dt>First name</dt><dd>{{ d.first_name or "—" }}</dd>
+                            <dt>Last name</dt><dd>{{ d.last_name or "—" }}</dd>
+                            <dt>Relationship</dt><dd>{{ d.relationship or "—" }}</dd>
+                            <dt>Date of birth</dt><dd>{{ dob[1] ~ '/' ~ dob[2] ~ '/' ~ dob[0] if dob | length == 3 else (d.date_of_birth or "—") }} <small>(mm/dd/yyyy)</small></dd>
+                            {% if d.id_type == 'applying' %}
+                            <dt>SSN / ITIN</dt><dd>Applying ITIN{% if d.itin and d.itin.via %} ({{ 'through ' ~ app_name if d.itin.via == 'covrenttax' else 'self' }}){% endif %}</dd>
+                            {% else %}
+                            <dt>{{ (d.id_type or 'ssn') | upper }} number</dt><dd class="cx-mono">{{ d.id_text or "—" }}</dd>
+                            {% endif %}
+                            <dt>Visa type</dt><dd>{{ (d.visa_other if d.visa == 'Other' else d.visa) or "—" }}</dd>
+                            <dt>Months lived with you</dt><dd>{{ d.months if d.months not in (none, "") else "—" }}</dd>
+                        </dl>
+                    </div>
                     {% endfor %}
-                </ul>
+                </div>
             </div>
             {% endif %}
             <form method="post" action="/client/profile/dependents" id="dep-add-form">{# was data-cx-demo (nothing saved) #}
+                {% if dep_editing %}<input type="hidden" name="index" value="{{ dep_edit_index }}" />{% endif %}
                 <div class="cx-card__body">
                     {% if form_for == "dependents" and form_error %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ form_error }}</p></div>{% endif %}
-                    {% if form_for == "dependents" and form_saved %}<div class="cx-alert cx-alert--success" role="status" style="margin-bottom:1rem;">{{ ci("check-circle") }}<p>{{ form_saved }} Your tax team can see it now. <a class="cx-link" href="/client/tax-notes">Next: Tax Notes &rarr;</a></p></div>{% endif %}
+                    {#- "Dependent added. Your tax team can see it now. Next: Tax Notes" note: removed (client feedback, Dec 2026) -#}
+                    <h3 class="cx-legend">{{ "Edit dependent" if dep_editing else "Add a dependent" }}</h3>
                     <div class="cx-form-grid cx-form-grid--3">
                         <div class="cx-field">
                             <label class="cx-label" for="dp-first">First name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-first" name="dep_first" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required />
+                            <input class="cx-input" id="dp-first" name="dep_first" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required value="{{ de.get('first_name', '') }}" />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-last">Last name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-last" name="dep_last" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required />
+                            <input class="cx-input" id="dp-last" name="dep_last" maxlength="40" pattern="[A-Za-z0-9 \-]*[A-Za-z][A-Za-z0-9 \-]*" title="Letters, numbers, spaces and hyphens" required value="{{ de.get('last_name', '') }}" />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-rel">Relationship<span class="cx-req">*</span></label>
                             <select class="cx-select" id="dp-rel" name="dep_rel" required>
-                                <option value="">Select</option><option>Son</option><option>Daughter</option><option>Parent</option><option>Other</option>
+                                <option value="">Select</option>
+                                {% for r in relationships %}<option{% if de.get('relationship') == r %} selected{% endif %}>{{ r }}</option>{% endfor %}
                             </select>
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-dob">Date of birth<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-dob" name="dep_dob" type="date" required />
+                            <input class="cx-input" id="dp-dob" name="dep_dob" type="date" required value="{{ de.get('date_of_birth', '') }}" />
                         </div>
+                        {#- ID type, Apply ITIN through and Visa type as for the spouse (client feedback, Dec 2026) -#}
+                        {% set dt = de.get('id_type', 'ssn') %}
+                        {% set ditin = de.get('itin') or {} %}
                         <div class="cx-field">
-                            <label class="cx-label">ID type</label>
+                            <span class="cx-label">SSN / ITIN<span class="cx-req">*</span></span>
                             <div class="cx-radios">
-                                <label class="cx-radio"><input type="radio" name="dep_id" value="ssn" checked /> SSN</label>
-                                <label class="cx-radio"><input type="radio" name="dep_id" value="itin" /> ITIN</label>
-                                <label class="cx-radio"><input type="radio" name="dep_id" value="applying" /> Applying</label>
+                                {% for v, l in spouse_id_types %}
+                                <label class="cx-radio"><input type="radio" name="dep_id" value="{{ v }}" {% if dt == v %}checked{% endif %} /> {{ l }}</label>
+                                {% endfor %}
                             </div>
                         </div>
                         {#- The number itself is required for SSN / ITIN (client feedback, Nov 2026) -#}
                         <div class="cx-field" data-cx-show-when="dep_id=ssn|itin">
-                            <label class="cx-label" for="dp-idnum">SSN / ITIN<span class="cx-req">*</span></label>
-                            <input class="cx-input cx-mono" id="dp-idnum" name="dep_id_number" inputmode="numeric" maxlength="11" required
-                                   pattern="\d{3}-?\d{2}-?\d{4}" placeholder="123-45-6789" />
+                            <label class="cx-label" for="dp-idnum"><span data-cx-show-when="dep_id=itin">ITIN</span><span data-cx-show-when="dep_id=ssn">SSN</span> number<span class="cx-req">*</span> {{ id_tip() }}</label>
+                            <input class="cx-input cx-mono" id="dp-idnum" name="dep_id_number" title="9 digits, e.g. 123-45-6789" data-cx-taxid inputmode="numeric" maxlength="11" required
+                                   pattern="\d{3}-?\d{2}-?\d{4}" placeholder="123-45-6789" value="{{ de.get('id_text', '') }}" />
+                        </div>
+                        <div class="cx-field" data-cx-show-when="dep_id=applying">
+                            <label class="cx-label" for="dp-itin-via">Apply ITIN through<span class="cx-req">*</span></label>
+                            <select class="cx-select" id="dp-itin-via" name="dep_itin_via" required>
+                                <option value="">Select…</option>
+                                {% for v, l in itin_via %}<option value="{{ v }}"{% if ditin.get("via") == v %} selected{% endif %}>{{ l }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="cx-field">
+                            <label class="cx-label" for="dp-visa">Visa type<span class="cx-req">*</span></label>
+                            <select class="cx-select" id="dp-visa" name="dep_visa" required>
+                                <option value="">Select…</option>
+                                {% for v in spouse_visas %}<option value="{{ v }}"{% if de.get("visa") == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="cx-field" data-cx-show-when="dep_visa=Other">
+                            <label class="cx-label" for="dp-visa-other">Specify visa type<span class="cx-req">*</span></label>
+                            <input class="cx-input" id="dp-visa-other" name="dep_visa_other" maxlength="60" required value="{{ de.get('visa_other', '') }}" />
+                        </div>
+                        <div class="cx-span-3" data-cx-show-when="dep_id=applying">
+                            <fieldset class="cx-itin-box" data-cx-show-when="dep_itin_via=covrenttax">
+                                <legend>Apply ITIN through {{ app_name }}</legend>
+                                <div class="cx-form-grid cx-form-grid--3">
+                                    {% for key, label in itin_fields %}
+                                    <div class="cx-field">
+                                        <label class="cx-label" for="dp-itin-{{ key }}">{{ label }}<span class="cx-req">*</span></label>
+                                        <input class="cx-input" id="dp-itin-{{ key }}" name="dep_itin_{{ key }}" required maxlength="60"
+                                               {% if key in ("first_entry", "passport_expiry", "visa_expiry") %}type="date"{% endif %} value="{{ ditin.get(key, '') }}" />
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="dp-months">Months lived with you<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="dp-months" name="dep_months" type="number" min="0" max="12" placeholder="12" required />
+                            <input class="cx-input" id="dp-months" name="dep_months" type="number" min="0" max="12" placeholder="12" required value="{{ de.get('months', '') }}" />
                         </div>
                     </div>
                 </div>
                 <div class="cx-card__foot">
-                    <button class="cx-btn cx-btn--soft" type="submit">{{ ci("plus") }} Add dependent</button>
+                    {% if dep_editing %}<a class="cx-btn cx-btn--ghost" href="/client/profile#dependents">Cancel</a>
+                    <button class="cx-btn cx-btn--primary" type="submit">{{ ci("check", "ci ci--sm") }} Save changes</button>
+                    {% else %}<button class="cx-btn cx-btn--soft" type="submit">{{ ci("plus") }} Add dependent</button>{% endif %}
                 </div>
             </form>
             {#- Save button (client feedback, Nov 2026): confirms the list, also when there are no dependents -#}

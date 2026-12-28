@@ -17,6 +17,7 @@
 
 {% block page %}
 <div class="cx-stack">
+    {#- View (preview) buttons removed from the lists below: Download only (client feedback, Dec 2026). -#}
     {#- The upload form always shows, with the full document type list (client feedback, Oct 2026).
         Uploads attach to the year's filing, so without one the file picker and Upload button are
         switched off and the card says to start the filing first. -#}
@@ -25,10 +26,11 @@
     {% set can_upload = true %}
 
     {% if upload_saved == "notes" %}
-    <div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p><strong>Tax notes submitted.</strong> Below are the documents your answers need. Upload each one.</p></div>
+    <div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p><strong>Tax notes submitted.</strong> Now upload the documents your answers call for.</p></div>
     {% endif %}
 
-    {#- Documents we need from you: built from the Tax Notes Yes / No answers -#}
+    {#- "Documents we need from you" checklist: removed (client feedback, Dec 2026). It was:
+    { #- Documents we need from you: built from the Tax Notes Yes / No answers -# }
     <section class="cx-card" id="checklist" aria-labelledby="checklist-title">
         <div class="cx-card__head">
             <div>
@@ -56,13 +58,14 @@
         </ul>
         {% endif %}
     </section>
+    -#}
     <section class="cx-card{% if not can_upload %} cx-upload--locked{% endif %}" aria-labelledby="upload-title">
         <form id="quickUploadForm" onsubmit="handleQuickUpload(event)">
             <input type="hidden" name="filing_id" value="{{ current_filing_id or '' }}" />
             <div class="cx-card__head">
                 <div>
                     <h2 class="cx-card__title" id="upload-title">{{ ci("upload") }} Upload <span class="cx-accent">new documents</span></h2>
-                    <p class="cx-card__sub">PDF, PNG, JPG, CSV or DOCX, up to 10 MB each. You can select multiple files.</p>
+                    <p class="cx-card__sub">JPG, JPEG, PNG, PDF, CSV, DOC, DOCX, XLS or XLSX, up to 10 MB each. You can select multiple files.</p>
                 </div>
             </div>
             <div class="cx-card__body">
@@ -121,9 +124,11 @@
                         </div>
                         -#}
                     </div>
-                    <div>
+                    <div class="cx-field">
+                        {#- Label like Document type's, so the two boxes line up (client feedback, Dec 2026) -#}
+                        <span class="cx-label" id="up-files-label">Files<span class="cx-req">*</span></span>
                         <div class="cx-dropzone" data-cx-dropzone="up-files">
-                            <input type="file" name="files" multiple required aria-label="Choose files" {% if not can_upload %}disabled{% endif %} />
+                            <input type="file" name="files" multiple required accept=".jpg,.jpeg,.png,.pdf,.csv,.doc,.docx,.xls,.xlsx" aria-label="Choose files" {% if not can_upload %}disabled{% endif %} />
                             <span class="cx-dropzone__icon">{{ ci("upload", "ci ci--lg") }}</span>
                             <strong>Drag &amp; drop files here, or click to browse</strong>
                             <span>Only you and your tax team can see these files</span>
@@ -131,10 +136,12 @@
                         <ul class="cx-filelist" id="up-files"></ul>
                     </div>
                 </div>
+                {#- Confirm checkbox removed (client feedback, Dec 2026). It was:
                 <label class="cx-check cx-confirm" style="margin-top: 1rem;">
                     <input type="checkbox" required />
-                    <span>I have checked the <a class="cx-link" href="/client/tax-notes">tax notes</a> and provided the documents required to file my tax return.</span>
+                    <span>I have checked the tax notes and provided the documents required to file my tax return.</span>
                 </label>
+                -#}
             </div>
             <div class="cx-card__foot">
                 {% if can_upload %}
@@ -218,7 +225,6 @@
                         <td>{% if uploaders.get(doc.id) == 'Me' %}<span class="cx-badge cx-badge--plain cx-badge--info">Me</span>{% else %}{{ uploaders.get(doc.id, '—') }}{% endif %}</td>
                         <td>
                             <div class="cx-table__actions">
-                                <a class="cx-btn cx-btn--sm cx-btn--ghost" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" target="_blank" rel="noopener">{{ ci("eye", "ci ci--sm") }} View</a>
                                 <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" download aria-label="Download {{ doc.original_filename }}" title="Download">{{ ci("download", "ci ci--sm") }}</a>
                             </div>
                         </td>
@@ -251,7 +257,7 @@
                                     <div class="cx-docthread__actions">
                                         <label class="cx-btn cx-btn--sm cx-btn--ghost cx-docthread__file">
                                             {{ ci("upload", "ci ci--sm") }} <span data-file-label>{{ 'Attach corrected file' if needs_reupload else 'Attach a new version' }}</span>
-                                            <input type="file" name="file" data-reply-file />
+                                            <input type="file" name="file" accept=".jpg,.jpeg,.png,.pdf,.csv,.doc,.docx,.xls,.xlsx" data-reply-file />
                                         </label>
                                         <button type="submit" class="cx-btn cx-btn--sm cx-btn--primary">{{ ci("send", "ci ci--sm") }} Send</button>
                                     </div>
@@ -287,7 +293,6 @@
                     <div class="cx-doccard__foot">
                         {{ status_badge(doc.status) }}
                         <div class="cx-table__actions">
-                            <a class="cx-btn cx-btn--sm cx-btn--ghost" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" target="_blank" rel="noopener" aria-label="View">{{ ci("eye", "ci ci--sm") }}</a>
                             <a class="cx-btn cx-btn--sm cx-btn--soft" href="/client/filings/{{ doc.filing_id }}/documents/{{ doc.id }}/download" download aria-label="Download">{{ ci("download", "ci ci--sm") }}</a>
                         </div>
                     </div>

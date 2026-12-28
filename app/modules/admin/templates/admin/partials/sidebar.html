@@ -121,6 +121,10 @@
         <a class="admin-nav-item{% if active_nav == 'payments' %} active{% endif %}" href="/admin/payments">
             <span aria-hidden="true">&#128176;</span>Payments
         </a>
+        {#- Gateway events (Dec 2026): every webhook from Stripe / Razorpay, and what needs an admin -#}
+        <a class="admin-nav-item{% if active_nav == 'gateway_events' %} active{% endif %}" href="/admin/payments/events">
+            <span aria-hidden="true">&#128225;</span>Gateway events
+        </a>
         {# Notifications: hidden for now (client feedback, Oct 2026); the bell in the page header opens it.
         <a class="admin-nav-item{% if active_nav == 'notifications' %} active{% endif %}" href="/admin/notifications">
             <span aria-hidden="true">&#128276;</span>Notifications

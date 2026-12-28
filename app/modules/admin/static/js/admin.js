@@ -1,3 +1,17 @@
+// Popovers (<details class="admin-doc-pop">): a click anywhere outside, or Esc, closes them; opening one closes the others
+document.addEventListener("click", function (e) {
+    document.querySelectorAll("details.admin-doc-pop[open]").forEach(function (pop) {
+        if (!pop.contains(e.target)) pop.removeAttribute("open");
+    });
+});
+document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll("details.admin-doc-pop[open]").forEach(function (pop) {
+        pop.removeAttribute("open");
+        pop.querySelector("summary")?.focus();
+    });
+});
+
 document.addEventListener("DOMContentLoaded", function () {
     const modalOverlay = document.getElementById("admin-modal-overlay");
     const modalTitle = document.getElementById("modal-title");

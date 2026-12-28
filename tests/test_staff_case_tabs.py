@@ -26,7 +26,7 @@ def _part(page: str, part_id: str) -> str:
     return page.split(f'id="{part_id}"')[1].split("</section>")[0]
 
 
-def test_staff_sees_the_clients_personal_info_masked(env):
+def test_staff_sees_the_clients_personal_info(env):
     filing_id = _start_case(env)
     db = env["Session"]()
     c = db.query(Client).one()
@@ -37,9 +37,9 @@ def test_staff_sees_the_clients_personal_info_masked(env):
     db.close()
     page = as_(env, "staff").get(f"/staff/cases/{filing_id}").text
     taxpayer = _part(page, "sec-taxpayer")
-    for text in ("•••-••-6789", "Raj", "Male", "May 04, 1990", "Software engineer", "client@x.test"):
+    for text in ("123-45-6789", "Raj", "Male", "May 04, 1990", "Software engineer", "client@x.test"):
         assert text in taxpayer, text
-    assert "123456789" not in page
+    # the SSN in full: the tax team needs it (client feedback, Dec 2026; was masked)
     address = _part(page, "sec-address")
     assert "88 E San Fernando St" in address and "95112" in address and "United States" in address
     assert "hasn't saved Marital status for 2025" in _part(page, "sec-marital")

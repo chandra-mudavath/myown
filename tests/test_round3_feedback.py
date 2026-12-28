@@ -29,7 +29,7 @@ def _advance(client: TestClient, amount: str = "100", ref: str = "ADV-UTR-1001")
 def test_pay_at_any_stage_without_an_invoice(env):
     other, admin = as_(env, "other"), as_(env, "admin")
     page = other.get("/client/make-payment").text
-    assert "No invoice yet" in page and 'name="pay_amount"' in page and 'placeholder="Enter amount, e.g. 150.00"' in page
+    assert "No invoice yet" not in page and 'name="pay_amount"' in page and 'placeholder="Enter amount, e.g. 150.00"' in page
     assert "No payment is due yet" not in page
 
     assert "saved=" in _advance(other).headers["location"]

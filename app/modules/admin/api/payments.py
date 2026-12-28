@@ -16,8 +16,8 @@ from app.core.deps import AdminAccount
 from app.core.templates import templates
 from app.modules.admin.services import billing
 from app.modules.admin.services.profile_service import current_admin
-from app.platform.models.billing import Invoice, Payment
-from app.platform.services import access_log, payments as client_payments
+from app.platform.models.billing import Invoice, Payment, PaymentEvent
+from app.platform.services import access_log, gateway_events, payments as client_payments
 
 router = APIRouter(prefix="/admin/payments", tags=["admin"])
 
@@ -149,11 +149,38 @@ def payment_refund(payment_id: str, account: AdminAccount, db: Session = Depends
 
 
 @router.post("/payments/{payment_id}/sync")
-def payment_sync(payment_id: str, account: AdminAccount, db: Session = Depends(get_db)):
+def payment_sync(payment_id: str, account: AdminAccount, db: Session = Depends(get_db), back: str = Form("")):
     """Read the payment back from Stripe or Razorpay (for when a webhook was missed)."""
     pay = _payment_or_404(db, payment_id)
     err = client_payments.sync_gateway(db, pay)
-    return _to_invoice(pay.invoice_id, err, f"Checked with {pay.gateway.title()}: {pay.status.replace('_', ' ')}." if not err else "")
+    saved = f"Checked with {pay.gateway.title()}: {pay.status.replace('_', ' ')}." if not err else ""
+    if back == "events":  # the Re-check button on Gateway events
+        return RedirectResponse(f"/admin/payments/events?{urlencode({'error': err} if err else {'saved': saved})}", status_code=303)
+    return _to_invoice(pay.invoice_id, err, saved)
+
+
+# ── Gateway events (Dec 2026): every webhook Stripe / Razorpay sent, and what needs an admin ──
+
+@router.get("/events", response_class=HTMLResponse, name="admin_gateway_events")
+def gateway_events_page(request: Request, account: AdminAccount, db: Session = Depends(get_db), view: str = "attention",
+                        gateway: str = "", saved: str = "", error: str = ""):
+    view = view if view in {key for key, _ in gateway_events.VIEWS} else "attention"
+    gateway = gateway if gateway in gateway_events.GATEWAYS else ""
+    return templates.TemplateResponse(request, "admin/payments/events.html", {
+        **_ctx(request, account, db), "active_nav": "gateway_events",
+        "events": gateway_events.list_events(db, view, gateway), "attention": gateway_events.attention_count(db),
+        "views": gateway_events.VIEWS, "view": view, "gateways": gateway_events.GATEWAYS, "gateway": gateway,
+        "keep_days": gateway_events.KEEP_DAYS, "saved": saved, "error": error})
+
+
+@router.post("/events/{event_id}/handled")
+def gateway_event_handled(event_id: str, account: AdminAccount, db: Session = Depends(get_db), note: str = Form("")):
+    ev = db.get(PaymentEvent, event_id)
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    err = gateway_events.mark_handled(db, account.id, ev, note)
+    return RedirectResponse(f"/admin/payments/events?{urlencode({'error': err} if err else {'saved': 'Marked as handled.'})}",
+                            status_code=303)
 
 
 @router.get("/payments/{payment_id}/proof", name="admin_payment_proof")

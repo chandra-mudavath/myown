@@ -2,25 +2,29 @@
 {% from "client/_icons.html" import ci %}
 {% set active_nav = "bank_details" %}
 {% set page_section = "Bank Details" %}
-{% set page_title = "Refund Bank Details" %}
-{% set page_subtitle = "Tell us how you'd like to receive your IRS and state tax refunds." %}
+{% set page_title = "Bank Details" %}{#- was "Refund Bank Details" (client feedback, Dec 2026) -#}
+{% set page_subtitle = "Tell us how you'd like to receive your IRS and state tax refunds. The account must be a US bank account in your name (or your spouse's, if filing jointly)." %}
 
 {#- Saved per tax year (client feedback, Oct 2026); the first save starts the year's case -#}
 {% set bk = bank | default({}) %}
 {% block page %}
-{% if bank_error %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ bank_error }}</p></div>{% endif %}
-{% if bank_saved %}<div class="cx-alert cx-alert--success" role="status" style="margin-bottom:1rem;">{{ ci("check-circle") }}<p>{{ bank_saved }} Your tax team can see them now.</p></div>
-{% elif bank_row %}<div class="cx-alert" role="status" style="margin-bottom:1rem;">{{ ci("info") }}<p>Saved for tax year {{ selected_year }} on {{ bank_row.updated_at.strftime('%b %d, %Y') }}. Change anything and save again to update.</p></div>{% endif %}
-<div class="cx-grid cx-grid--main">
-    <section class="cx-card" aria-labelledby="bank-title">
-        <form method="post" action="/client/bank-details">{# was data-cx-demo (nothing saved) #}
-            <div class="cx-card__head">
-                <div>
-                    <h2 class="cx-card__title" id="bank-title">{{ ci("bank") }} Bank <span class="cx-accent">details</span></h2>
-                    <p class="cx-card__sub">Must be a US bank account in your name (or your spouse's, if filing jointly).</p>
-                </div>
-            </div>
-            <div class="cx-card__body">
+{#- A field mistake shows under that field instead (bank_bad_field) -#}
+{% if bank_error and bank_bad_field in (none, "declare") %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ bank_error }}</p></div>{% endif %}
+{#- "Bank account added. Your tax team can see them now." note: removed, as on Dependents (client feedback, Dec 2026) -#}
+{#- "Saved for tax year … on …" note: removed (client feedback, Dec 2026); the saved accounts are listed below -#}
+<div class="cx-grid cx-grid--main cx-bankpage">{#- cx-bankpage: a more compact layout (client feedback, Dec 2026) -#}
+    {#- Refund method, then up to 3 bank accounts with Edit / Delete (client feedback, Dec 2026; was one account).
+        The tax team decides which account the refund goes to. Account numbers show in full to the client. -#}
+    {% set be = bank_edit or {} %}
+    {#- A mistake in the account form: that one field is emptied and marked, the rest stay as typed (client feedback, Dec 2026) -#}
+    {% set bad = bank_bad_field %}
+    {% set editing = bank_edit_index is not none %}
+    {#- The card's own "Bank details" heading is gone: the page title says it (client feedback, Dec 2026). Its note
+        "Must be a US bank account in your name (or your spouse's, if filing jointly)." is in the page subtitle now. -#}
+    <section class="cx-card" aria-label="Bank details">
+        <div class="cx-card__body">
+            <form method="post" action="/client/bank-details">
+                <input type="hidden" name="action" value="method" />
                 <h3 class="cx-legend">I prefer to receive my tax refund by</h3>
                 <div class="cx-choices">
                     <label class="cx-choice">
@@ -36,54 +40,99 @@
                         <span class="cx-choice__tick">{{ ci("check") }}</span>
                     </label>
                 </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:.75rem;">
+                    <button class="cx-btn cx-btn--soft cx-btn--sm" type="submit">{{ ci("check", "ci ci--sm") }} Save refund method</button>
+                </div>
+            </form>
 
-                <div data-cx-show-when="refund_method=direct">
-                    <h3 class="cx-legend" style="margin-top: 1.6rem;">Account information</h3>
+            <div data-cx-show-when="refund_method=direct">
+                <h3 class="cx-legend">Saved bank accounts <small>{{ bank_accounts | length }} of {{ max_bank_accounts }}</small></h3>
+                {% if bank_accounts %}
+                {#- A small table per account, label / value pairs, like the dependents (client feedback, Dec 2026; was one summary line each) -#}
+                <div class="cx-deplist">
+                    {% for a in bank_accounts %}
+                    <div class="cx-deptable{% if editing and loop.index0 == bank_edit_index %} is-editing{% endif %}">
+                        <div class="cx-deptable__head">
+                            <strong>Bank account # {{ loop.index }}</strong>
+                            <div class="cx-banklist__actions">
+                                <a class="cx-btn cx-btn--ghost cx-btn--sm" href="/client/bank-details?edit={{ loop.index0 }}#bank-form">{{ ci("edit", "ci ci--sm") }} Edit</a>
+                                <form method="post" action="/client/bank-details" onsubmit="return confirm('Delete this bank account?');">
+                                    <input type="hidden" name="action" value="delete" /><input type="hidden" name="index" value="{{ loop.index0 }}" />
+                                    <button class="cx-btn cx-btn--ghost cx-btn--sm cx-btn--danger-text" type="submit">{{ ci("trash", "ci ci--sm") }} Delete</button>
+                                </form>
+                            </div>
+                        </div>
+                        <dl class="cx-deptable__grid">
+                            <dt>Bank name</dt><dd>{{ a.bank_name or "—" }}</dd>
+                            <dt>Account type</dt><dd>{{ (a.account_type or "—") | capitalize }}</dd>
+                            <dt>Routing number</dt><dd class="cx-mono">{{ a.routing_number or "—" }}</dd>
+                            <dt>Account number</dt><dd class="cx-mono">{{ a.account_number or "—" }}</dd>
+                            <dt>Account holder</dt><dd>{{ a.holder_name or "—" }}</dd>
+                        </dl>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="cx-hint">No bank account saved yet. Add one below.</p>
+                {% endif %}
+
+                {% if editing or bank_accounts | length < max_bank_accounts %}
+                <form method="post" action="/client/bank-details" id="bank-form" class="cx-bankform">
+                    <input type="hidden" name="action" value="save" />
+                    {% if editing %}<input type="hidden" name="index" value="{{ bank_edit_index }}" />{% endif %}
+                    <h3 class="cx-legend">{{ "Edit bank account" if editing else "Add a bank account" }}</h3>
                     <div class="cx-form-grid">
                         <div class="cx-field">
                             <label class="cx-label" for="bank_name">Bank name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="bank_name" name="bank_name" required placeholder="e.g. Chase, Bank of America" value="{{ bk.get('bank_name', '') }}" />
+                            <input class="cx-input" id="bank_name" name="bank_name"{% if bad == "bank_name" %} aria-invalid="true" aria-describedby="bank_name-error" autofocus{% endif %} required maxlength="120" placeholder="e.g. Chase, Bank of America" value="{{ be.get('bank_name', '') }}" />
+                            {% if bad == "bank_name" %}<p class="cx-field-error" id="bank_name-error">{{ bank_error }}</p>{% endif %}
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="account_type">Account type<span class="cx-req">*</span></label>
-                            <select class="cx-select" id="account_type" name="account_type" required>
+                            <select class="cx-select" id="account_type" name="account_type"{% if bad == "account_type" %} aria-invalid="true" aria-describedby="account_type-error" autofocus{% endif %} required>
                                 <option value="">Select account type</option>
-                                <option value="checking" {% if bk.get('account_type') == 'checking' %}selected{% endif %}>Checking</option>
-                                <option value="savings" {% if bk.get('account_type') == 'savings' %}selected{% endif %}>Savings</option>
+                                <option value="checking" {% if be.get('account_type') == 'checking' %}selected{% endif %}>Checking</option>
+                                <option value="savings" {% if be.get('account_type') == 'savings' %}selected{% endif %}>Savings</option>
                             </select>
+                            {% if bad == "account_type" %}<p class="cx-field-error" id="account_type-error">{{ bank_error }}</p>{% endif %}
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="routing_number">Routing Number (Electronic)<span class="cx-req">*</span></label>
-                            <input class="cx-input cx-mono" id="routing_number" name="routing_number" required inputmode="numeric" pattern="\d{9}" maxlength="9" placeholder="9 digits" value="{{ bk.get('routing_number', '') }}" />
+                            <input class="cx-input cx-mono" id="routing_number" name="routing_number"{% if bad == "routing_number" %} aria-invalid="true" aria-describedby="routing_number-error" autofocus{% endif %} required inputmode="numeric" pattern="\d{9}" maxlength="9" placeholder="9 digits" value="{{ be.get('routing_number', '') }}" />
+                            {% if bad == "routing_number" %}<p class="cx-field-error" id="routing_number-error">{{ bank_error }}</p>{% endif %}
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="account_number">Account number<span class="cx-req">*</span></label>
-                            {#- the saved number is never sent back: blank keeps it (C6-01) -#}
-                            <input class="cx-input cx-mono" id="account_number" name="account_number" {% if not bk.get('account_masked') %}required{% endif %} inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
-                                   placeholder="{{ 'Saved ' ~ bk.account_masked ~ ' (leave blank to keep)' if bk.get('account_masked') else '4–17 digits' }}" />
+                            <input class="cx-input cx-mono" id="account_number" name="account_number"{% if bad == "account_number" %} aria-invalid="true" aria-describedby="account_number-error" autofocus{% endif %} required inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
+                                   placeholder="4–17 digits" value="{{ be.get('account_number', '') }}" />
+                            {% if bad == "account_number" %}<p class="cx-field-error" id="account_number-error">{{ bank_error }}</p>{% endif %}
                         </div>
                         <div class="cx-field">
-                            <label class="cx-label" for="confirm_account_number">Confirm account number{% if not bk.get('account_masked') %}<span class="cx-req">*</span>{% endif %}</label>
-                            <input class="cx-input cx-mono" id="confirm_account_number" name="confirm_account_number" {% if not bk.get('account_masked') %}required{% endif %} inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
-                                   placeholder="Type the account number again" />
+                            <label class="cx-label" for="confirm_account_number">Confirm account number<span class="cx-req">*</span></label>
+                            <input class="cx-input cx-mono" id="confirm_account_number" name="confirm_account_number"{% if bad == "confirm_account_number" %} aria-invalid="true" aria-describedby="confirm_account_number-error" autofocus{% endif %} required inputmode="numeric" pattern="\d{4,17}" maxlength="17" autocomplete="off"
+                                   placeholder="Type the account number again" value="{{ be.get('confirm_account_number', be.get('account_number', '')) }}" />
+                            {% if bad == "confirm_account_number" %}<p class="cx-field-error" id="confirm_account_number-error">{{ bank_error }}</p>{% endif %}
                         </div>
-                        <div class="cx-field cx-span-2">
+                        <div class="cx-field">
                             <label class="cx-label" for="holder_name">Account holder name<span class="cx-req">*</span></label>
-                            <input class="cx-input" id="holder_name" name="holder_name" required value="{{ bk.get('holder_name') or (client.first_name ~ ' ' ~ (client.last_name or '') if client else '') }}" />
+                            <input class="cx-input" id="holder_name" name="holder_name"{% if bad == "holder_name" %} aria-invalid="true" aria-describedby="holder_name-error" autofocus{% endif %} required maxlength="100" value="{{ be.get('holder_name') if 'holder_name' in be else (client.first_name ~ ' ' ~ (client.last_name or '') if client else '') }}" />
+                            {% if bad == "holder_name" %}<p class="cx-field-error" id="holder_name-error">{{ bank_error }}</p>{% endif %}
                         </div>
                     </div>
-                </div>
-
-                <label class="cx-check cx-confirm" style="margin-top: 1.25rem;">
-                    <input type="checkbox" name="declare" required />
-                    <span>I declare that the bank details provided here are true and correct.</span>
-                </label>
+                    <label class="cx-check cx-confirm">
+                        <input type="checkbox" name="declare" required{% if be.get("declare") %} checked{% endif %}{% if bad == "declare" %} aria-invalid="true" autofocus{% endif %} />
+                        <span>I declare that the bank details provided here are true and correct.</span>
+                    </label>
+                    <div class="cx-bankform__foot">
+                        {% if editing %}<a class="cx-btn cx-btn--ghost" href="/client/bank-details">Cancel</a>{% endif %}
+                        <button class="cx-btn cx-btn--primary" type="submit">{{ ci("check" if editing else "plus", "ci ci--sm") }} {{ "Save changes" if editing else "Add bank account" }}</button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="cx-hint" style="margin-top:1rem;">You've saved {{ max_bank_accounts }} bank accounts, the most you can add. Delete one to add another.</p>
+                {% endif %}
             </div>
-            <div class="cx-card__foot">
-                <a class="cx-btn cx-btn--ghost" href="/client/dashboard">Cancel</a>
-                <button class="cx-btn cx-btn--primary" type="submit">{{ ci("check", "ci ci--sm") }} Save &amp; submit</button>
-            </div>
-        </form>
+        </div>
     </section>
 
     <aside class="cx-stack">
@@ -110,4 +159,27 @@
         </div>
     </aside>
 </div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+// Routing number (electronic): check the ABA check digit before sending, so a typo is caught here without
+// reloading the page; the server checks it again (client feedback, Dec 2026)
+(function () {
+    const routing = document.getElementById("routing_number");
+    if (!routing) return;
+    const check = () => {
+        const d = routing.value.replace(/\D/g, "");
+        let msg = "";
+        if (d.length === 9) {
+            const n = [...d].map(Number);
+            const sum = 3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8]);
+            if (sum % 10) msg = "That routing number isn't valid. Check it on a cheque or your bank's website.";
+        }
+        routing.setCustomValidity(msg);
+    };
+    routing.addEventListener("input", () => { routing.removeAttribute("aria-invalid"); check(); });
+    check();
+})();
+</script>
 {% endblock %}

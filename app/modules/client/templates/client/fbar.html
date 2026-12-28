@@ -1,5 +1,5 @@
 {% extends "client/_layout.html" %}
-{% from "client/_icons.html" import ci %}
+{% from "client/_icons.html" import ci, id_tip %}
 {% set active_nav = "fbar" %}
 {% set page_section = "FBAR" %}
 {% set page_title = "Report of Foreign Bank Accounts" %}
@@ -94,8 +94,9 @@
                             </div>
                         </div>
                         <div class="cx-field" data-cx-show-when="has_tin=yes">
-                            <label class="cx-label" for="f-tin">US taxpayer ID (SSN / ITIN)<span class="cx-req">*</span></label>
-                            <input class="cx-input cx-mono" id="f-tin" name="tin" {% if not fl.get("tin") %}required{% endif %} autocomplete="off" placeholder="{{ 'Saved ' ~ fl.tin_masked ~ ' (leave blank to keep)' if fl.get('tin') else 'XXX-XX-XXXX' }}" />
+                            <label class="cx-label" for="f-tin">US taxpayer ID (SSN / ITIN)<span class="cx-req">*</span> {{ id_tip() }}</label>
+                            <input class="cx-input cx-mono" id="f-tin" name="tin" title="9 digits, e.g. 123-45-6789" data-cx-taxid inputmode="numeric" maxlength="11" pattern="\d{3}-?\d{2}-?\d{4}" {% if not fl.get("tin") %}required{% endif %} autocomplete="off" placeholder="{{ 'Saved ' ~ fl.tin_text ~ ' (leave blank to keep)' if fl.get('tin') else 'XXX-XX-XXXX' }}" />{# masked for clients (Dec 2026) #}
+                            {% if fl.get("tin") %}<button class="cx-linkbtn" type="button" data-cx-reveal="tin" data-cx-reveal-into="tin">{{ ci("edit", "ci ci--sm") }} Edit saved number</button>{% endif %}
                         </div>
                     </div>
 
@@ -214,8 +215,8 @@
                             <input class="cx-input" id="j-last" name="joint_last" required />
                         </div>
                         <div class="cx-field">
-                            <label class="cx-label" for="j-tin">Principal joint owner US TIN<span class="cx-req">*</span></label>
-                            <input class="cx-input cx-mono" id="j-tin" name="joint_tin" required autocomplete="off" />
+                            <label class="cx-label" for="j-tin">Principal joint owner US TIN<span class="cx-req">*</span> {{ id_tip("US TIN (SSN / ITIN)") }}</label>
+                            <input class="cx-input cx-mono" id="j-tin" name="joint_tin" title="9 digits, e.g. 123-45-6789" data-cx-taxid inputmode="numeric" maxlength="11" pattern="\d{3}-?\d{2}-?\d{4}" required autocomplete="off" />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="j-fid">Foreign identification<span class="cx-opt">If any</span></label>

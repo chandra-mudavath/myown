@@ -41,7 +41,7 @@ from app.core.config import settings
 from app.platform.models.billing import Invoice, Payment, PaymentEvent, VirtualAccount
 from app.platform.models.system import AppSetting, AuditLog
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services import case_actions, razorpay_api, stripe_api
+from app.platform.services import case_actions, gateway_events, razorpay_api, stripe_api
 from app.platform.services.catalog import case_stages
 from app.platform.services.storage_provider import storage_provider
 from app.platform.services.storage_service import content_problem, generate_uuid, sanitize_filename
@@ -611,7 +611,8 @@ def handle_stripe_event(db: Session, event: dict) -> str:
     obj = (event.get("data") or {}).get("object") or {}
     if not event_id:
         return "ignored"
-    if db.query(PaymentEvent).filter(PaymentEvent.gateway == "stripe", PaymentEvent.event_id == event_id).first():
+    seen = gateway_events.find(db, "stripe", event_id[:100])
+    if gateway_events.is_repeat(seen):  # a retry of an event that failed last time is applied now
         return "duplicate"
     pay = None
     if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded",
@@ -627,7 +628,7 @@ def handle_stripe_event(db: Session, event: dict) -> str:
         pay = _by_intent(db, obj.get("payment_intent"))
         if pay:
             _apply_dispute(db, pay, obj)
-    db.add(PaymentEvent(gateway="stripe", event_id=event_id[:100], event_type=kind[:100], payment_id=pay.id if pay else None))
+    gateway_events.save(db, seen, "stripe", event_id, kind, event, pay.id if pay else None)
     try:
         db.commit()
     except IntegrityError:  # the same event arrived twice at once; the other request recorded it
@@ -936,7 +937,8 @@ def handle_razorpay_event(db: Session, event: dict, event_id: str) -> str:
     event_id = (event_id or "")[:100]
     if not event_id:
         return "ignored"
-    if db.query(PaymentEvent).filter(PaymentEvent.gateway == "razorpay", PaymentEvent.event_id == event_id).first():
+    seen = gateway_events.find(db, "razorpay", event_id)
+    if gateway_events.is_repeat(seen):
         return "duplicate"
     rp = _razorpay_entity(payload, "payment")
     pay = None
@@ -960,7 +962,7 @@ def handle_razorpay_event(db: Session, event: dict, event_id: str) -> str:
         if pay:
             _apply_dispute(db, pay, {"id": dispute.get("id"), "reason": dispute.get("reason_code"),
                                      "status": dispute.get("status") or kind.rsplit(".", 1)[-1]})
-    db.add(PaymentEvent(gateway="razorpay", event_id=event_id, event_type=kind[:100], payment_id=pay.id if pay else None))
+    gateway_events.save(db, seen, "razorpay", event_id, kind, event, pay.id if pay else None)
     try:
         db.commit()
     except IntegrityError:

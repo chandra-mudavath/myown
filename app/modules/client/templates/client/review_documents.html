@@ -95,6 +95,47 @@
         <div class="cx-card__body" style="padding-bottom:0;"><div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>{{ "Thanks! You approved the document." if review_saved == "approved" else "Your comments were sent to your tax team. They will upload a corrected version." }}</p></div></div>
         {% endif %}
         {% if rdocs %}
+        {#- A simple table (client feedback, Dec 2026): S.No, Document Name, Uploaded Date, Comments, Approve, Reject.
+            Uploaded by is on the staff side only. The document name downloads the file (no preview). Was a card per
+            document with a preview, the comment thread and Open / Download (kept below, switched off). -#}
+        <div class="cx-table-wrap">
+            <table class="cx-table cx-reviewtable">
+                <thead><tr><th>S.No</th><th>Document Name</th><th>Uploaded Date</th><th>Comments</th><th>Approve</th><th>Reject</th></tr></thead>
+                <tbody>
+                    {% for r in rdocs %}
+                    {% set d = r.doc %}
+                    {% set pending = d.status == "client_review_pending" %}
+                    {#- Comments: the client's own only, not the tax team's notes (client feedback, Dec 2026) -#}
+                    {% set mine = r.comments | selectattr("author_type", "equalto", "client") | list %}
+                    {% set last = mine | last if mine else none %}
+                    <tr id="rd-{{ d.id }}">
+                        <td class="cx-muted">{{ loop.index }}</td>
+                        <td><a class="cx-link" href="/client/filings/{{ d.filing_id }}/documents/{{ d.id }}/download" download>{{ d.document_name }}</a>{% if d.version > 1 %} <small class="cx-muted">v{{ d.version }}</small>{% endif %}</td>
+                        <td class="cx-muted">{{ d.uploaded_at.strftime('%b %d, %Y') }}</td>
+                        <td>
+                            {% if pending %}
+                            <form id="rf-{{ d.id }}" method="post" action="/client/review-documents/{{ d.id }}/decision"></form>
+                            <input class="cx-input" form="rf-{{ d.id }}" name="comment" maxlength="1000" aria-label="Your comments on {{ d.document_name }}" placeholder="Your comments (needed to reject)" />
+                            {% if review_error == d.id %}<p class="cx-field-error" role="alert">Write a comment so your tax team knows what to change.</p>{% endif %}
+                            {% elif last %}<span class="cx-reviewtable__comment">{{ last.body }}</span>
+                            {% else %}<span class="cx-muted">—</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if pending %}<button type="submit" form="rf-{{ d.id }}" name="action" value="approve" class="cx-btn cx-btn--sm cx-btn--primary">{{ ci("check", "ci ci--sm") }} Approve</button>
+                            {% elif d.status == "client_approved" %}<span class="cx-badge cx-badge--complete">Approved</span>
+                            {% else %}<span class="cx-muted">—</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if pending %}<button type="submit" form="rf-{{ d.id }}" name="action" value="reject" class="cx-btn cx-btn--sm cx-btn--danger">{{ ci("x", "ci ci--sm") }} Reject</button>
+                            {% elif d.status == "client_rejected" %}<span class="cx-badge cx-badge--rejected">Rejected</span>
+                            {% else %}<span class="cx-muted">—</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if false %}
         <ul class="cx-reviewlist">
             {% for r in rdocs %}
             {% set d = r.doc %}
@@ -147,6 +188,7 @@
             </li>
             {% endfor %}
         </ul>
+        {% endif %}{#- old card list -#}
         {% else %}
         <div class="cx-empty">
             <span class="cx-empty__icon">{{ ci("file") }}</span>

@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy.orm import Session
 from starlette.datastructures import FormData
 
+from app.core.config import settings
 from app.modules.client.models.client import Client
 from app.platform.models.auth import AuthAccount
 from app.platform.models.filing_document import FilingDocument
@@ -230,6 +231,13 @@ def masked(number: str | None) -> str:
     return f"•••• {number[-4:]}" if number and len(number) >= 4 else (number or "")
 
 
+def tax_id_text(number: str | None) -> str:
+    """An SSN / ITIN in full, as 123-45-6789: for staff and admin only, who need it to prepare the return. Clients see
+    every secure number masked to the last 4 digits (client feedback, Dec 2026)."""
+    digits = _re.sub(r"\D", "", number or "")
+    return f"{digits[:3]}-{digits[3:5]}-{digits[5:]}" if len(digits) == 9 else (number or "")
+
+
 # ── Personal Info, FBAR and e-file forms (were UI only until Oct 2026) ───────
 
 
@@ -378,7 +386,174 @@ def spouse_from_form(form, saved: dict | None) -> tuple[dict, str | None]:
                        "phone": _clean(form, "spouse_phone", 25)}}, None
 
 
-def dependent_from_form(form) -> tuple[dict, str | None]:
+# ── Filing status + spouse, on Personal Info → Taxpayer details (client feedback, Dec 2026) ──
+# Replaces the Marital status tab. Saved in the year's SPOUSE section with "married" / "filing" kept as before,
+# so older readers (staff case view) still work.
+FILING_STATUSES = (
+    ("single", "Single"), ("married", "Married"), ("mfs", "Married Filing Separately"),
+    ("mfj", "Married Filing Jointly"), ("hoh", "Head of Household"), ("divorced", "Divorced"), ("widowed", "Widowed"),
+)
+FILING_STATUS_LABELS = dict(FILING_STATUSES)
+# what the case (TaxFiling.filing_status) records for each
+CASE_FILING_STATUS = {"single": "single", "married": "married", "mfs": "married_separately", "mfj": "married_jointly",
+                      "hoh": "head_of_household", "divorced": "divorced", "widowed": "widowed"}
+SPOUSE_VISAS = ("L1", "L2", "H4", "H1B", "F1 OPT", "F1 CPT", "Green card", "US citizen", "Other")
+SPOUSE_ID_TYPES = (("ssn", "SSN"), ("itin", "ITIN"), ("applying", "Applying ITIN"))
+# Applying ITIN: through us (we need the passport / visa details below) or by themselves (client's screens, Dec 2026)
+APP_NAME = settings.APP_NAME
+ITIN_VIA = (("covrenttax", APP_NAME), ("self", "Self"))
+ITIN_FIELDS = (("passport_name", "Name as in passport"), ("passport_number", "Passport number"),
+               ("first_entry", "First date of entry (US)"), ("passport_expiry", "Passport expiry date"),
+               ("visa_expiry", "Visa expiry date"), ("visa_number", "Visa number"))
+_ITIN_DATES = ("first_entry", "passport_expiry", "visa_expiry")
+ITIN_SECRET = ("passport_number", "visa_number")  # masked to the client like SSNs
+
+
+def _itin_from_form(form, kind: str, via_field: str, prefix: str, saved_itin: dict | None, who: str) -> tuple[dict, str | None]:
+    """Applying ITIN: through us (Name as in passport … Visa number, all needed for Form W-7) or Self. Spouse and
+    dependents (client feedback, Dec 2026). A blank passport / visa number keeps the saved one."""
+    if kind != "applying":
+        return {}, None
+    via = _pick(form, via_field, tuple(dict(ITIN_VIA)))
+    if not via:
+        return {}, f"Choose how {who} will apply for the ITIN."
+    itin = {"via": via}
+    if via == "covrenttax":
+        for key, label in ITIN_FIELDS:
+            value = _date(form, prefix + key) if key in _ITIN_DATES else _clean(form, prefix + key, 60)
+            if not value and key in ITIN_SECRET:
+                value = (saved_itin or {}).get(key, "")
+            if not value:
+                return {}, f"Apply ITIN through {APP_NAME}: enter the {label[0].lower()}{label[1:]}."
+            itin[key] = value
+    return itin, None
+
+
+def _visa_from_form(form, field: str, who: str) -> tuple[str, str, str | None]:
+    """(visa, the name typed for Other, error): L1 … US citizen, or Other with its name (spouse and dependents)."""
+    visa = _pick(form, field, SPOUSE_VISAS)
+    if not visa:
+        return "", "", f"Choose {who} visa type."
+    other = _clean(form, field + "_other", 60) if visa == "Other" else ""
+    if visa == "Other" and not other:
+        return "", "", f"Enter {who} visa type."
+    return visa, other, None
+
+
+def spouse_date_label(filing_status: str) -> str:
+    """Date of marriage, or of the divorce / the spouse's death (the client's screens, Dec 2026)."""
+    return {"divorced": "Date of divorce", "widowed": "Date widowed"}.get(filing_status, "Date of marriage")
+
+
+def filing_status_of(data: dict | None) -> str:
+    """The saved filing status; answers saved on the old Marital status tab are read as Single / MFS / MFJ."""
+    data = data or {}
+    if data.get("filing_status") in FILING_STATUS_LABELS:
+        return data["filing_status"]
+    if data.get("married") == "no":
+        return "single"
+    if data.get("married") == "yes":
+        return "mfs" if data.get("filing") == "separately" else "mfj"
+    return ""
+
+
+def filing_status_from_form(form, saved: dict | None) -> tuple[dict, str | None]:
+    """Filing status, and the spouse's details for every status but Single. A blank SSN / ITIN keeps the saved one."""
+    status = _pick(form, "filing_status", tuple(FILING_STATUS_LABELS))
+    if not status:
+        return {}, "Choose your filing status."
+    married = "yes" if status in ("married", "mfs", "mfj") else "no"
+    filing = "separately" if status == "mfs" else "jointly"
+    if status == "single":
+        return {"filing_status": status, "married": married}, None
+    first, last, err = _names(form, "spouse_first", "spouse_last", 50, "your spouse's")
+    if err:
+        return {}, err
+    middle = _clean(form, "spouse_middle", 50)
+    if middle:
+        try:
+            middle = clean_name(middle, "Spouse middle name", required=False) or ""
+        except ValueError as e:
+            return {}, str(e)
+    kind, number, err = _tax_id(form, "spouse_id", "spouse_id_number", (saved or {}).get("spouse"), "your spouse's")
+    if err:
+        return {}, err
+    itin, err = _itin_from_form(form, kind, "spouse_itin_via", "itin_", ((saved or {}).get("spouse") or {}).get("itin"),
+                                "your spouse")
+    if err:
+        return {}, err
+    dob = _date(form, "spouse_dob")
+    if not dob:
+        return {}, "Enter your spouse's date of birth."
+    err = _birth_date_problem(dob)
+    if err:
+        return {}, f"Spouse: {err[0].lower()}{err[1:]}"
+    label = spouse_date_label(status)
+    event = _date(form, "spouse_event_date")
+    if not event:
+        return {}, f"Enter the {label[0].lower()}{label[1:]}."
+    if event > date.today().isoformat():
+        return {}, f"The {label[0].lower()}{label[1:]} can't be in the future."
+    visa, visa_other, err = _visa_from_form(form, "spouse_visa", "your spouse's")
+    if err:
+        return {}, err
+    return {"filing_status": status, "married": married, "filing": filing,
+            "spouse": {"first_name": first, "middle_name": middle, "last_name": last,
+                       "occupation": _clean(form, "spouse_occupation", 80), "date_of_birth": dob,
+                       "event_date": event, "visa": visa, "visa_other": visa_other,
+                       "id_type": kind, "id_number": number, "itin": itin}}, None
+
+
+# ── Bank Details: up to 3 refund accounts, each with Edit / Delete (client feedback, Dec 2026) ──
+# The tax team decides which one the refund goes to. Saved as {"refund_method", "accounts": [...]}; answers saved
+# before Dec 2026 had one account's fields at the top level and are read as a one-item list.
+MAX_BANK_ACCOUNTS = 3
+BANK_FIELDS = ("bank_name", "account_type", "routing_number", "account_number", "holder_name")
+
+
+def bank_accounts(data: dict | None) -> list[dict]:
+    data = data or {}
+    if isinstance(data.get("accounts"), list):
+        return list(data["accounts"])
+    if data.get("account_number"):
+        return [{key: data.get(key, "") for key in BANK_FIELDS}]
+    return []
+
+
+def bank_account_from_form(form) -> tuple[dict, str | None, str | None]:
+    """One refund account: bank, checking / savings, a valid 9-digit routing number (ABA check digit, FIX-21),
+    a 4 to 17 digit account number typed twice, and the holder's name (sign-up name rule, FIX-17).
+    Returns (account, error, field): `field` is the form field that's wrong, so only that one is cleared and the
+    rest stay filled in (client feedback, Dec 2026)."""
+    bank_name, account_type, holder = _clean(form, "bank_name"), _clean(form, "account_type", 10), _clean(form, "holder_name", 200)
+    routing = _re.sub(r"\D", "", str(form.get("routing_number") or ""))
+    number = _re.sub(r"\D", "", str(form.get("account_number") or ""))
+    confirm = _re.sub(r"\D", "", str(form.get("confirm_account_number") or ""))
+    if not bank_name or account_type not in ("checking", "savings") or not holder:
+        missing = "bank_name" if not bank_name else "account_type" if account_type not in ("checking", "savings") else "holder_name"
+        return {}, "Fill in the bank name, account type and account holder name.", missing
+    if len(routing) != 9:
+        return {}, "The routing number (electronic) must be 9 digits.", "routing_number"
+    if (3 * sum(int(routing[i]) for i in (0, 3, 6)) + 7 * sum(int(routing[i]) for i in (1, 4, 7))
+            + sum(int(routing[i]) for i in (2, 5, 8))) % 10:
+        return {}, "That routing number isn't valid. Check it on a cheque or your bank's website.", "routing_number"
+    if not 4 <= len(number) <= 17:
+        return {}, "The account number must be 4 to 17 digits.", "account_number"
+    if confirm != number:
+        return {}, "The account numbers don't match. Type the same account number in both boxes.", "confirm_account_number"
+    if len(holder) > 100:
+        return {}, "The account holder name can be at most 100 characters.", "holder_name"
+    try:
+        clean_name(holder, "Account holder name", required=True)
+    except ValueError as e:
+        return {}, str(e), "holder_name"
+    return {"bank_name": bank_name[:120], "account_type": account_type, "routing_number": routing,
+            "account_number": number, "holder_name": holder[:120]}, None, None
+
+
+def dependent_from_form(form, saved: dict | None = None) -> tuple[dict, str | None]:
+    """One dependent. ID type SSN / ITIN / Applying ITIN (through us or Self) and the visa type, as for the spouse
+    (client feedback, Dec 2026). `saved`: the dependent being edited."""
     first, last, err = _names(form, "dep_first", "dep_last", 40, "the dependent's")
     if err:
         return {}, err
@@ -399,9 +574,15 @@ def dependent_from_form(form) -> tuple[dict, str | None]:
     kind, number, err = _tax_id(form, "dep_id", "dep_id_number", None, "the dependent's")
     if err:
         return {}, err
+    itin, err = _itin_from_form(form, kind, "dep_itin_via", "dep_itin_", (saved or {}).get("itin"), "the dependent")
+    if err:
+        return {}, err
+    visa, visa_other, err = _visa_from_form(form, "dep_visa", "the dependent's")
+    if err:
+        return {}, err
     return {"first_name": first, "last_name": last, "relationship": _pick(form, "dep_rel", RELATIONSHIPS) or "Other",
-            "date_of_birth": _date(form, "dep_dob"), "id_type": kind, "id_number": number,
-            "months": months}, None
+            "date_of_birth": _date(form, "dep_dob"), "id_type": kind, "id_number": number, "itin": itin,
+            "visa": visa, "visa_other": visa_other, "months": months}, None
 
 
 def fbar_filer_from_form(form, saved: dict) -> tuple[dict, str | None]:
@@ -459,22 +640,34 @@ def fbar_account_from_form(form, kind: str) -> tuple[dict, str | None]:
     return acct, None
 
 
+_IP_PIN = _re.compile(r"^\d{6}$")
+
+
 def efile_from_form(form) -> tuple[dict, str | None]:
+    """Form 8879: self-select PIN(s), the optional IRS Identity Protection PINs (6 digits; the spouse's if filing
+    jointly, client feedback Dec 2026) and the consent."""
     pin, spouse = _clean(form, "taxpayer_pin", 5), _clean(form, "spouse_pin", 5)
+    ip_pin, spouse_ip = _clean(form, "taxpayer_ip_pin", 6), _clean(form, "spouse_ip_pin", 6)
     if not _PIN.match(pin) or (spouse and not _PIN.match(spouse)):
         return {}, "Each PIN must be 5 digits and not all zeros."
+    if (ip_pin and not _IP_PIN.match(ip_pin)) or (spouse_ip and not _IP_PIN.match(spouse_ip)):
+        return {}, "An IP PIN is the 6-digit number the IRS sent you. Leave it blank if you don't have one."
     if form.get("consent_efile") is None:
         return {}, "Tick the declaration to authorize e-filing."
-    return {"taxpayer_pin": pin, "spouse_pin": spouse, "consent": "yes"}, None
+    return {"taxpayer_pin": pin, "spouse_pin": spouse, "taxpayer_ip_pin": ip_pin, "spouse_ip_pin": spouse_ip,
+            "consent": "yes"}, None
 
 
-def fbar_summary(data: dict | None) -> dict | None:
-    """FBAR for screens: account numbers and TINs masked."""
+def fbar_summary(data: dict | None, full: bool = False) -> dict | None:
+    """FBAR for screens. Clients: account numbers and TINs masked to the last 4 digits. Staff / admin (full=True):
+    everything in full (client feedback, Dec 2026). The keys stay *_masked / *_text for the templates."""
     if not data:
         return None
+    show = (lambda n: n or "") if full else masked  # noqa: E731
+    show_tin = tax_id_text if full else masked
     filer = dict(data.get("filer") or {})
-    filer["tin_masked"] = masked(filer.get("tin"))
-    accounts = [{**a, "index": i, "number_masked": masked(a.get("number")), "joint_tin_masked": masked(a.get("joint_tin"))}
+    filer["tin_text"] = show_tin(filer.get("tin"))
+    accounts = [{**a, "index": i, "number_masked": show(a.get("number")), "joint_tin_text": show_tin(a.get("joint_tin"))}
                 for i, a in enumerate(data.get("accounts") or [])]  # index: position for the Remove button
     return {"filer": filer, "separate": [a for a in accounts if a["kind"] == "sep"],
             "joint": [a for a in accounts if a["kind"] == "joint"], "no_separate": data.get("no_separate"),

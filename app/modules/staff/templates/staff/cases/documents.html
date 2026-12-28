@@ -37,6 +37,100 @@
 
     {#- WF-11: final tax documents the client downloads on Final Documents -#}
     {% set can_act_final = acting_ids is none or case.id in acting_ids %}
+    {#- Download Tax Docs (client feedback, Dec 2026): Document Type dropdown, name and comment on upload, then a table.
+        The client sees the same table without Uploaded by. -#}
+    <section class="staff-panel staff-cases review-docs" id="final-docs" aria-labelledby="final-docs-title">
+        <div class="staff-cases-head">
+            <div class="staff-cases-title">
+                <h2 id="final-docs-title">Download Tax Docs (for the client)</h2>
+                <span class="staff-count-chip">{{ final_rows | length }}</span>
+            </div>
+        </div>
+        {% if request.query_params.get('saved') == 'final' %}<p class="alert alert--success" role="status" style="margin: 0 1.25rem 1rem;">Uploaded. The client can download it on Download Tax Docs now.</p>{% endif %}
+        {% if error == 'final_kind' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Choose the document type.</p>{% endif %}
+        {% if error == 'final_file' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Choose a file to upload.</p>{% endif %}
+        {% if error == 'final_type' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">{{ request.query_params.get('detail') or "That file can't be uploaded. Use a PDF, PNG or JPG file." }}</p>{% endif %}
+        {% if can_act_final %}
+        <form class="review-docs__upload" method="post" action="/staff/cases/{{ case.id }}/final-documents" enctype="multipart/form-data">
+            <label><span>Document type</span><select class="staff-input" name="kind" required>
+                <option value="">Choose…</option>
+                {% for title, text in final_kinds %}<option value="{{ title }}">{{ title }}</option>{% endfor %}
+            </select></label>
+            <label><span>Document name <em>optional</em></span><input class="staff-input" name="document_name" maxlength="120" placeholder="Same as the type if blank" /></label>
+            <label><span>File</span><input class="staff-input" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg" /></label>
+            <label class="review-docs__note"><span>Comments <em>optional</em></span><input class="staff-input" name="note" maxlength="2000" placeholder="e.g. Your filed 2026 federal return." /></label>
+            <button type="submit" class="staff-btn staff-btn--primary">{{ ci("upload", "ci ci--sm") }} Upload for the client</button>
+        </form>
+        {% endif %}
+        {% if final_rows %}
+        <div class="staff-table-scroll" tabindex="0">
+            <table class="staff-table review-table">
+                <thead><tr><th>S.No</th><th>Document Name</th><th>Document Type</th><th>Uploaded by</th><th>Uploaded Date</th><th>Comments</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for r in final_rows %}
+                    {% set d = r.doc %}
+                    <tr>
+                        <td class="staff-cell-muted">{{ loop.index }}</td>
+                        <td>{{ d.document_name }}{% if d.version > 1 %} <span class="staff-cell-muted">v{{ d.version }}</span>{% endif %}</td>
+                        <td>{{ r.type or "—" }}</td>
+                        <td>{{ r.uploaded_by or "—" }}{% if r.uploader_type == 'client' %} <span class="staff-cell-muted">(client)</span>{% endif %}</td>
+                        <td class="staff-cell-muted">{{ d.uploaded_at.strftime('%b %d, %Y') }}</td>
+                        <td class="review-table__comment">{{ r.comment or "—" }}</td>
+                        <td><a class="staff-row-action" href="/staff/cases/{{ case.id }}/documents/{{ d.id }}/file?download=true" download>{{ ci("download", "ci ci--sm") }} Download</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="staff-cell-muted" style="margin: 0 1.25rem 1rem;">Nothing uploaded yet. Upload the filed return, the IRS e-file acceptance and the other final copies here once the return is filed.</p>
+        {% endif %}
+    </section>
+
+    {#- E-File Authorization documents (client feedback, Dec 2026): Form 8879 and the like, with a comment. The client
+        downloads it, uploads the signed copy with a comment, and signs on E-File Authorization. -#}
+    <section class="staff-panel staff-cases review-docs" id="efile-docs" aria-labelledby="efile-docs-title">
+        <div class="staff-cases-head">
+            <div class="staff-cases-title">
+                <h2 id="efile-docs-title">E-file documents</h2>
+                <span class="staff-count-chip">{{ efile_rows | length }}</span>
+            </div>
+        </div>
+        {% if request.query_params.get('saved') == 'efile' %}<p class="alert alert--success" role="status" style="margin: 0 1.25rem 1rem;">Uploaded. The client can download it on E-File Authorization now.</p>{% endif %}
+        {% if error == 'efile_file' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">Choose a file to upload.</p>{% endif %}
+        {% if error == 'efile_type' %}<p class="doc-reject__error" role="alert" style="margin: 0 1.25rem 1rem;">{{ request.query_params.get('detail') or "That file can't be uploaded. Use a PDF, PNG or JPG file." }}</p>{% endif %}
+        {% if can_act_final %}
+        <form class="review-docs__upload" method="post" action="/staff/cases/{{ case.id }}/efile-documents" enctype="multipart/form-data">
+            <label><span>Document name</span><input class="staff-input" name="document_name" maxlength="120" placeholder="e.g. Form 8879 (2026)" /></label>
+            <label><span>File</span><input class="staff-input" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg" /></label>
+            <label class="review-docs__note"><span>Comments <em>optional</em></span><input class="staff-input" name="note" maxlength="2000" placeholder="e.g. Please sign page 2 and upload it back." /></label>
+            <button type="submit" class="staff-btn staff-btn--primary">{{ ci("upload", "ci ci--sm") }} Upload for the client</button>
+        </form>
+        {% endif %}
+        {% if efile_rows %}
+        <div class="staff-table-scroll" tabindex="0">
+            <table class="staff-table review-table">
+                <thead><tr><th>S.No</th><th>Document Name</th><th>Uploaded by</th><th>Uploaded Date</th><th>Comments</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for r in efile_rows %}
+                    {% set d = r.doc %}
+                    <tr>
+                        <td class="staff-cell-muted">{{ loop.index }}</td>
+                        <td>{{ d.document_name }}{% if d.version > 1 %} <span class="staff-cell-muted">v{{ d.version }}</span>{% endif %}</td>
+                        <td>{{ r.uploaded_by or "—" }}{% if r.uploader_type == 'client' %} <span class="staff-cell-muted">(client)</span>{% endif %}</td>
+                        <td class="staff-cell-muted">{{ d.uploaded_at.strftime('%b %d, %Y') }}</td>
+                        <td class="review-table__comment">{{ r.comment or "—" }}</td>
+                        <td><a class="staff-row-action" href="/staff/cases/{{ case.id }}/documents/{{ d.id }}/file?download=true" download>{{ ci("download", "ci ci--sm") }} Download</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="staff-cell-muted" style="margin: 0 1.25rem 1rem;">Nothing uploaded yet. Upload Form 8879 here for the client to sign; their signed copy shows here too.</p>
+        {% endif %}
+    </section>
+    {#- Was (final documents as a list):
     <section class="staff-panel staff-cases review-docs" id="final-docs" aria-labelledby="final-docs-title">
         <div class="staff-cases-head">
             <div class="staff-cases-title">
@@ -77,6 +171,7 @@
         <p class="staff-cell-muted" style="margin: 0 1.25rem 1rem;">Nothing uploaded yet. Upload the filed return, the IRS e-file acceptance and the other final copies here once the return is filed.</p>
         {% endif %}
     </section>
+    -#}
 
     <section class="staff-panel staff-cases review-docs" id="review-docs" aria-labelledby="review-docs-title">
         <div class="staff-cases-head">
@@ -98,6 +193,50 @@
         {% endif %}
         {% if error == 'review_file' %}<p class="doc-reject__error" style="margin: 0 1.25rem 1rem;">Choose a file to send.</p>{% endif %}
         {% if review_docs %}
+        {#- A simple table (client feedback, Dec 2026): S.No, Document Name, Uploaded by (staff only), Uploaded Date,
+            Comments, Approve, Reject. Approve / Reject show the client's answer. Was a card per document with the
+            comment thread (kept below, switched off). -#}
+        <div class="staff-table-scroll" tabindex="0" aria-label="Documents for client review">
+            <table class="staff-table review-table">
+                <thead><tr><th>S.No</th><th>Document Name</th><th>Uploaded by</th><th>Uploaded Date</th><th>Comments</th><th>Approve</th><th>Reject</th></tr></thead>
+                <tbody>
+                    {% for r in review_docs %}
+                    {% set d = r.doc %}
+                    {#- Comments: the client's only, not the team's notes (client feedback, Dec 2026) -#}
+                    {% set client_notes = r.comments | selectattr("author_type", "equalto", "client") | list %}
+                    {% set last = client_notes | last if client_notes else none %}
+                    <tr>
+                        <td class="staff-cell-muted">{{ loop.index }}</td>
+                        <td><a class="staff-row-action" href="/staff/cases/{{ case.id }}/documents/{{ d.id }}/file" target="_blank" rel="noopener">{{ d.document_name }}</a>{% if d.version > 1 %} <span class="staff-cell-muted">v{{ d.version }}</span>{% endif %}</td>
+                        <td>{{ r.uploaded_by or "—" }}</td>
+                        <td class="staff-cell-muted">{{ d.uploaded_at.strftime('%b %d, %Y') }}</td>
+                        <td class="review-table__comment">{% if last %}{{ last.body }}{% else %}<span class="staff-cell-muted">—</span>{% endif %}</td>
+                        {% if d.status == 'client_review_pending' %}
+                        <td colspan="2"><span class="staff-stage-pill tone-amber">Awaiting client</span></td>
+                        {% else %}
+                        <td>{% if d.status == 'client_approved' %}<span class="staff-stage-pill tone-green">Approved</span>{% else %}<span class="staff-cell-muted">—</span>{% endif %}</td>
+                        <td>{% if d.status == 'client_rejected' %}<span class="staff-stage-pill tone-coral">Rejected</span>{% else %}<span class="staff-cell-muted">—</span>{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                    {% if d.status == 'client_rejected' and can_act %}
+                    <tr class="review-table__again">
+                        <td></td>
+                        <td colspan="6">
+                            <form class="review-docs__upload review-docs__upload--again" method="post" action="/staff/cases/{{ case.id }}/review-documents" enctype="multipart/form-data">
+                                <input type="hidden" name="document_group_id" value="{{ d.document_group_id }}" />
+                                <input type="hidden" name="document_name" value="{{ d.document_name }}" />
+                                <label><span>Corrected file</span><input class="staff-input" type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg" /></label>
+                                <label class="review-docs__note"><span>What changed <em>optional</em></span><input class="staff-input" name="note" maxlength="2000" placeholder="e.g. Corrected W-2 wages as you asked." /></label>
+                                <button type="submit" class="staff-btn staff-btn--primary">{{ ci("upload", "ci ci--sm") }} Upload corrected version</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if false %}
         <ul class="review-docs__list">
             {% for r in review_docs %}
             {% set d = r.doc %}
@@ -133,6 +272,7 @@
             </li>
             {% endfor %}
         </ul>
+        {% endif %}{#- old card list -#}
         {% else %}
         <p class="staff-cell-muted" style="margin: 0 1.25rem 1.25rem;">Nothing sent yet. Upload the filled-in return or form above; the client reviews it on their Review Documents page.</p>
         {% endif %}

@@ -19,10 +19,12 @@
 
 {#- Refund checker laid out like the client's reference site (client feedback, Oct 2026):
     pick the return, then "Check Refund Status" opens the matching official site. -#}
+{#- State refunds: the TaxSlayer Pro list of every state's refund site (client feedback, Dec 2026). Was the IRS list:
+    https://www.irs.gov/businesses/small-businesses-self-employed/state-government-websites -#}
 {% set refund_checks = [
     ("federal", "Federal return (Form 1040)", "https://www.irs.gov/wheres-my-refund"),
     ("federal_amended", "Amended federal (Form 1040-X)", "https://www.irs.gov/filing/wheres-my-amended-return"),
-    ("state", "State return", "https://www.irs.gov/businesses/small-businesses-self-employed/state-government-websites"),
+    ("state", "State return", "https://support.taxslayerpro.com/hc/en-us/articles/360022323154-State-Tax-Information-For-All-States"),
 ] %}
 
 {% block page %}
@@ -44,7 +46,7 @@
                 </div>
                 <button type="submit" class="cx-btn cx-btn--primary">{{ ci("search", "ci ci--sm") }} Check Refund Status</button>
             </form>
-            <p class="cx-muted" style="margin: 0.75rem 0 0; font-size: 0.84rem;">For a state return, the IRS list of state tax websites opens; choose your state there.</p>
+            <p class="cx-muted" style="margin: 0.75rem 0 0; font-size: 0.84rem;">For a state return, a list of every state's tax website opens; choose your state there.</p>
             <div class="cx-grid cx-grid--3 cx-refundphones">
                 <div><span class="cx-muted">Current year refunds</span><strong><a class="cx-link" href="tel:18008291954">800-829-1954</a></strong></div>
                 <div><span class="cx-muted">Amended return refunds</span><strong><a class="cx-link" href="tel:18664642050">866-464-2050</a></strong></div>

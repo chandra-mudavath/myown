@@ -18,6 +18,11 @@ from tests.test_payments import as_, env  # noqa: F401  (env is a fixture)
 
 KEY_SECRET, WEBHOOK_SECRET = "rzp_secret", "rzp_whsec"
 
+@pytest.fixture(autouse=True)
+def _pay_in_inr_on(monkeypatch):
+    """Pay in INR is hidden on the live site for now (PAY_IN_INR_ON); these tests cover it switched on."""
+    monkeypatch.setattr(settings, "PAY_IN_INR_ON", True)
+
 
 class FakeRazorpay:
     def __init__(self):
@@ -143,7 +148,7 @@ def test_checkout_paid(env, rzp):
     assert db.get(Invoice, env["invoice_id"]).status == "paid"
     assert db.get(TaxFiling, env["filing_id"]).status == "client_review"
     db.close()
-    history = client.get("/client/tax-summary").text
+    history = client.get("/client/make-payment").text
     assert "UPI (India)" in history and "13,275.00 INR" in history
 
 

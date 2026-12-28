@@ -3,12 +3,50 @@
 {% set active_nav = "make_payment" %}
 {% set page_section = "Make Payment" %}
 {% set page_title = "Make Payment" %}
+{#- The page heading is hidden: the Make payment card below (with Secure checkout) is the one heading (client feedback, Dec 2026) -#}
+{% set hide_page_heading = true %}
 {% set page_subtitle = "Pay in USD by card or US bank, or in INR by UPI, card, net banking or bank transfer." %}
 
 {% block page %}
 <div class="cx-stack">
+    {% if pay_saved %}<div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>{{ pay_saved }}</p></div>{% endif %}
     {% include "client/_make_payment.html" %}
-    <p class="cx-muted" style="margin: 0; font-size: 0.86rem;">Past payments and receipts are under <a class="cx-link" href="/client/tax-summary#payment-details">Tax Summary · Payment details</a>.</p>
+    {#- Was: "Past payments and receipts are under Tax Summary · Payment details." -#}
+    {#- Payment details (moved from Tax Summary, client feedback Dec 2026) -#}
+    <section class="cx-panel cx-card" id="payment-details" aria-labelledby="ph-title">
+        <div class="cx-card__head">
+            <h2 class="cx-card__title" id="ph-title">{{ ci("history") }} Payment <span class="cx-accent">details</span></h2>
+        </div>
+        {% set pay_badge = {"pending": "pending", "succeeded": "complete", "failed": "rejected", "refunded": "plain"} %}
+        <div class="cx-table-wrap">
+            <table class="cx-table">
+                <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead>
+                {% if payments %}
+                <tbody>
+                    {% for r in payments %}
+                    <tr>
+                        <td>{{ (r.payment.paid_at or r.payment.created_at).strftime('%b %d, %Y') }}</td>
+                        <td>{{ r.method_label }}</td>
+                        <td><span class="cx-mono">{{ r.payment.transaction_reference or "—" }}</span><br /><small class="cx-muted">{{ r.payment.payment_number }} · {{ r.invoice.invoice_number }}</small></td>
+                        <td>${{ "{:,.2f}".format(r.payment.amount) }}{% if r.payment.original_amount and r.payment.original_currency != "USD" %}<br /><small class="cx-muted">sent {{ "{:,.2f}".format(r.payment.original_amount) }} {{ r.payment.original_currency }}</small>{% endif %}</td>
+                        <td>
+                            <span class="cx-badge cx-badge--{{ pay_badge.get(r.payment.status, 'plain') }}">{{ r.status_label }}</span>
+                            {% if r.payment.failure_reason %}<br /><small class="cx-muted">{{ r.payment.failure_reason }}</small>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% endif %}
+            </table>
+        </div>
+        {% if not payments %}
+        <div class="cx-empty">
+            <span class="cx-empty__icon">{{ ci("card") }}</span>
+            <h3>No <span class="cx-accent">payments yet</span></h3>
+            <p>Payments you make for tax year {{ selected_year }} will be listed here with their receipts.</p>
+        </div>
+        {% endif %}
+    </section>
 </div>
 {% endblock %}
 

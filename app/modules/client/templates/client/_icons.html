@@ -50,6 +50,7 @@
     {%- elif name == "camera" %}<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="3.5" />
     {%- elif name == "edit" %}<path d="M4 20h4L19 9l-4-4L4 16z" /><path d="m13.5 6.5 4 4" />
     {%- elif name == "x" %}<path d="M6 6l12 12M18 6 6 18" />
+    {%- elif name == "trash" %}<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
     {%- elif name == "send" %}<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" />
     {%- endif %}
 </svg>
@@ -72,4 +73,11 @@
     'accepted': 'Approved', 'rejected_reupload_requested': 'Re-upload needed'
 } -%}
 <span class="cx-badge cx-badge--{{ status }}">{{ (labels or text).get(status, status | replace('_', ' ') | capitalize) }}</span>
+{%- endmacro %}
+
+
+{#- (i) beside an SSN / ITIN box: what to type (client feedback, Dec 2026: "Please match the requested format" didn't say) -#}
+{% macro id_tip(what="SSN / ITIN") -%}
+{%- set text = "Enter the 9-digit " ~ what ~ " as on the card, e.g. 123-45-6789. Type the digits only; the dashes are added for you." -%}
+<button type="button" class="cx-tip cx-tip--field" aria-label="{{ text }}" data-tip="{{ text }}">{{ ci("info", "ci ci--sm") }}</button>
 {%- endmacro %}

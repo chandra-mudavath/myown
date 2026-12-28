@@ -11,7 +11,7 @@ from app.modules.hr.models.hr import HR
 from app.platform.models.filing_document import DocumentComment, FilingDocument
 from app.modules.staff.models.staff import Staff
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services.storage_service import generate_uuid, save_document_file
+from app.platform.services.storage_service import document_types_error, generate_uuid, save_document_file
 
 
 # Documents the tax team prepares (draft return, filled forms) and sends to the client to approve or
@@ -34,6 +34,33 @@ FINAL_KINDS = [
     ("Signed Form 8879", "Your e-file signature authorization"),
     ("FBAR confirmation", "FinCEN BSA e-filing receipt, if applicable"),
 ]
+
+
+# E-File Authorization documents (client feedback, Dec 2026): the tax team uploads Form 8879 and the like with a
+# comment; the client downloads it and uploads the signed copy with a comment, then signs and authorizes.
+EFILE_CATEGORY = "EFile_Documents"
+
+
+def document_rows(db: Session, filing_id: str | None, category: str) -> list[dict]:
+    """The current documents of one category (E-File, Download Tax Docs) as table rows, oldest first: the document,
+    who uploaded it (shown to staff only), the comment sent with it, and its type (Download Tax Docs)."""
+    if not filing_id:
+        return []
+    docs = (db.query(FilingDocument)
+            .filter(FilingDocument.filing_id == filing_id, FilingDocument.category == category, FilingDocument.is_latest.is_(True))
+            .order_by(FilingDocument.uploaded_at).all())
+    names = account_names(db, {d.uploaded_by_id for d in docs})
+    notes: dict[str, str] = {}
+    if docs:
+        for c in (db.query(DocumentComment).filter(DocumentComment.document_id.in_([d.id for d in docs]))
+                  .order_by(DocumentComment.created_at)):
+            notes.setdefault(c.document_id, c.body)  # the comment sent with the upload
+    kinds = {t for t, _ in FINAL_KINDS}
+    return [{"doc": d, "uploaded_by": (names.get(d.uploaded_by_id) or {}).get("name", ""),
+             "uploader_type": d.uploaded_by_type, "comment": notes.get(d.id, ""),
+             # final documents uploaded before Dec 2026 have their type as their name
+             "type": d.document_type or (d.document_name if d.document_name in kinds else "")}
+            for d in docs]
 
 
 def final_documents(db: Session, filing_id: str) -> list[FilingDocument]:
@@ -90,9 +117,11 @@ def review_documents(db: Session, filing_id: str) -> list[dict]:
         .all()
     )
     threads = comment_threads(db, filing_id)
+    names = account_names(db, {d.uploaded_by_id for d in docs})  # "Uploaded by", shown to staff only (Dec 2026)
     return [
         {"doc": d, "status": REVIEW_STATUS.get(d.status, (d.status.replace("_", " ").capitalize(), "blue")),
-         "comments": threads.get(d.document_group_id, [])}
+         "comments": threads.get(d.document_group_id, []),
+         "uploaded_by": (names.get(d.uploaded_by_id) or {}).get("name", "")}
         for d in docs
     ]
 
@@ -135,11 +164,8 @@ def store_upload(
 ) -> FilingDocument:
     """Save one uploaded file as a new document, or as the next version of an existing group."""
     ext = f".{file.filename.split('.')[-1].lower()}" if "." in (file.filename or "") else ""
-    if ext not in settings.ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"File extension {ext} not allowed. Supported: {', '.join(settings.ALLOWED_EXTENSIONS)}",
-        )
+    if ext not in settings.DOCUMENT_EXTENSIONS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=document_types_error(ext))
 
     group_id = document_group_id or generate_uuid()
     version = 1

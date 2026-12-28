@@ -7,7 +7,7 @@ import hmac
 import json
 import time
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -28,6 +28,11 @@ from app.platform.models.auth import AccountType, AuthAccount
 from app.platform.models.billing import Invoice, Payment, Service
 from app.platform.models.lookups import AccountTypeLookup, CaseStage, TaxYear
 from app.platform.models.tax_filing import TaxFiling
+
+@pytest.fixture(autouse=True)
+def _pay_in_inr_on(monkeypatch):
+    """Pay in INR is hidden on the live site for now (PAY_IN_INR_ON); these tests cover it switched on."""
+    monkeypatch.setattr(settings, "PAY_IN_INR_ON", True)
 
 
 @pytest.fixture()
@@ -141,6 +146,13 @@ def test_submit_reject_resubmit_verify(env):
                                                      "sent_currency": "USD", "pay_amount": "150"},
                     files={"proof": ("slip.png", b"\x89PNG\r\n\x1a\n data", "image/png")}, follow_redirects=False)
     assert r.status_code == 303 and "saved=" in r.headers["location"]
+    # Payment details live on Make Payment now (client feedback, Dec 2026), not on Tax Summary
+    assert r.headers["location"].startswith("/client/make-payment?") and r.headers["location"].endswith("#payment-details")
+    page = client.get(r.headers["location"]).text
+    assert 'id="payment-details"' in page and "FED123456" in page and "received your payment details" in page
+    assert 'id="payment-details"' not in client.get("/client/tax-summary").text
+    # one visible Make payment heading (the card with Secure checkout); the page h1 is for screen readers only
+    assert 'class="cx-pagehead__title sr-only"' in page and "Secure checkout" in page
     db = env["Session"]()
     pay = db.query(Payment).one()
     assert pay.status == "pending" and pay.amount == Decimal("150.00") and pay.proof_path
@@ -155,7 +167,7 @@ def test_submit_reject_resubmit_verify(env):
     admin.post(f"/admin/payments/payments/{pay.id}/reject", data={"reason": "No payment found"}, follow_redirects=False)
     db.expire_all()
     assert db.get(Payment, pay.id).status == "failed"
-    assert "No payment found" in client.get("/client/tax-summary").text
+    assert "No payment found" in client.get("/client/make-payment").text
 
     assert "saved=" in submit(client, env["invoice_id"]).headers["location"]
     pay2 = db.query(Payment).filter(Payment.status == "pending").one()
@@ -336,7 +348,7 @@ def test_stripe_checkout_paid(env, fake_stripe):
     assert db.get(Invoice, env["invoice_id"]).status == "paid"
     assert db.get(TaxFiling, env["filing_id"]).status == "client_review"
     db.close()
-    assert "Card / Apple Pay / Google Pay" in client.get("/client/tax-summary").text
+    assert "Card / Apple Pay / Google Pay" in client.get("/client/make-payment").text
 
 
 def test_stripe_cancel_and_other_clients(env, fake_stripe):
@@ -356,7 +368,7 @@ def test_stripe_cancel_and_other_clients(env, fake_stripe):
     db.expire_all()
     assert db.get(Payment, pay.id).status == "failed" and fake_stripe.state["cs_test_1"] == "expired"
     db.close()
-    assert "Not accepted" not in client.get("/client/tax-summary").text  # an unfinished checkout isn't listed
+    assert "Not accepted" not in client.get("/client/make-payment").text  # an unfinished checkout isn't listed
 
 
 def test_webhook_signature_is_checked(env, fake_stripe):
@@ -377,7 +389,7 @@ def test_ach_clears_through_webhooks(env, fake_stripe):
     pay = db.query(Payment).one()
     assert pay.status == "pending" and pay.payment_method == "ach" and pay.transaction_reference == "pi_cs_test_1"
     assert db.get(Invoice, env["invoice_id"]).status == "issued"
-    assert "Processing at your bank" in client.get("/client/tax-summary").text
+    assert "Processing at your bank" in client.get("/client/make-payment").text
     from app.platform.services import payments as client_payments
     assert client_payments.pending_payments(db) == []  # Stripe confirms it, not an admin
     assert "error=" in admin.post(f"/admin/payments/payments/{pay.id}/verify", follow_redirects=False).headers["location"]
@@ -400,7 +412,7 @@ def test_ach_failure(env, fake_stripe):
     pay = db.query(Payment).one()
     assert pay.status == "failed" and "insufficient funds" in pay.failure_reason
     db.close()
-    assert "insufficient funds" in client.get("/client/tax-summary").text
+    assert "insufficient funds" in client.get("/client/make-payment").text
 
 
 def test_admin_refund_and_dispute(env, fake_stripe):
@@ -422,7 +434,7 @@ def test_admin_refund_and_dispute(env, fake_stripe):
     pay = db.get(Payment, pay.id)
     assert pay.status == "succeeded" and pay.refunded_amount == Decimal("50.00")
     assert db.get(Invoice, env["invoice_id"]).status == "partially_paid"  # $100 kept of $150
-    assert "$50.00 refunded" in client.get("/client/tax-summary").text
+    assert "$50.00 refunded" in client.get("/client/make-payment").text
     # Stripe's own charge.refunded for that same refund changes nothing
     send_event({"id": "evt_r1", "type": "charge.refunded",
                 "data": {"object": {"payment_intent": "pi_cs_test_1", "amount_refunded": 5000}}})
@@ -520,3 +532,185 @@ def test_stripe_call_sends_a_form_body(monkeypatch):
 
     stripe_api.create_refund("pi_1", Decimal("1.00"), "refund-1")
     assert parse_qs(sent["body"]) == {"payment_intent": ["pi_1"], "amount": ["100"], "reason": ["requested_by_customer"]}
+
+
+# ── Gateway events (Admin > Gateway events, Dec 2026) ──
+
+def _events(env):
+    from app.platform.models.billing import PaymentEvent
+    db = env["Session"]()
+    rows = {e.event_id: e for e in db.query(PaymentEvent).all()}
+    db.close()
+    return rows
+
+
+def test_gateway_events_are_recorded_and_listed(env, fake_stripe):
+    client, admin = as_(env, "client"), as_(env, "admin")
+    start(client, env["invoice_id"])
+    fake_stripe.state["cs_test_1"] = "paid"
+    send_event({"id": "evt_ok", "type": "checkout.session.completed",
+                "data": {"object": {"id": "cs_test_1", "amount_total": 15000, "currency": "usd"}}})
+    send_event(completed("cs_unknown", "evt_other"))                       # signed, but no payment of ours
+    send_event(completed("cs_test_1", "evt_bad"), secret="whsec_wrong")    # forged
+    send_event({"id": "evt_dp", "type": "charge.dispute.created",
+                "data": {"object": {"id": "dp_9", "payment_intent": "pi_cs_test_1", "amount": 15000, "currency": "usd",
+                                    "status": "needs_response"}}})
+    rows = _events(env)
+    assert rows["evt_ok"].result == "applied" and rows["evt_ok"].amount == Decimal("150.00") and rows["evt_ok"].currency == "USD"
+    assert rows["evt_other"].result == "ignored"
+    assert rows["evt_dp"].result == "applied" and rows["evt_dp"].object_id == "dp_9"
+    rejected = [e for e in rows.values() if e.result == "rejected"]
+    assert len(rejected) == 1 and rejected[0].event_type == "" and "evt_bad" not in rows  # nothing read from it
+
+    page = admin.get("/admin/payments/events").text  # opens on Action needed
+    assert "Gateway events" in page and "3 events need action" in page
+    assert ">Dispute<" in page and "Respond in Stripe" in page and "https://dashboard.stripe.com/test/disputes/dp_9" in page
+    assert ">Blocked<" in page and ">Unknown payment<" in page and "Reply with proof" in page
+    assert page.count("Take action</summary>") == 3  # the applied checkout isn't listed here, only under Done
+    done = admin.get("/admin/payments/events?view=done").text
+    assert ">Paid<" in done and ">Card<" in done and "$150.00" in done and "INV-" in done
+    assert "Take action</summary>" not in done and "Re-check" not in done  # nothing to do on these rows
+    assert ">Dispute<" not in done and ">Blocked<" not in done
+    everything = admin.get("/admin/payments/events?view=all").text
+    assert ">Paid<" in everything and ">Dispute<" in everything and ">Blocked<" in everything
+    assert "/webhooks/" not in page + done + everything  # no endpoints on screens
+
+    dp = rows["evt_dp"]
+    r = admin.post(f"/admin/payments/events/{dp.id}/handled", data={"note": ""}, follow_redirects=False)
+    assert "error=" in r.headers["location"]  # a note is required
+    r = admin.post(f"/admin/payments/events/{dp.id}/handled", data={"note": "Sent evidence in Stripe."}, follow_redirects=False)
+    assert "saved=" in r.headers["location"]
+    assert _events(env)["evt_dp"].handled_note == "Sent evidence in Stripe."
+    page = admin.get("/admin/payments/events").text
+    assert "2 events need action" in page and "Respond in Stripe" not in page
+    assert "Sent evidence in Stripe." in admin.get("/admin/payments/events?view=handled").text
+    assert admin.get("/admin/payments/events?view=nonsense&gateway=paypal").status_code == 200
+    # the sidebar has it, below Payments
+    nav = admin.get("/admin/payments").text
+    assert nav.index('href="/admin/payments">') < nav.index('href="/admin/payments/events"')
+    # clients can't see it
+    assert as_(env, "client").get("/admin/payments/events", follow_redirects=False).status_code in (302, 303, 401, 403)
+
+
+def test_failed_event_is_applied_on_retry(env, fake_stripe, monkeypatch):
+    """We couldn't apply it (Stripe unreachable): 500, kept as Failed; Stripe's retry applies it and updates that row."""
+    from app.platform.services import payments as client_payments
+    client = as_(env, "client")
+    start(client, env["invoice_id"])
+    fake_stripe.state["cs_test_1"] = "paid"
+    real = client_payments.stripe_api.get_checkout_session
+
+    def down(sid):
+        raise RuntimeError("Stripe unreachable\n[parameters: ('client@x.test',)]")
+
+    monkeypatch.setattr(client_payments.stripe_api, "get_checkout_session", down)
+    assert send_event(completed("cs_test_1", "evt_f")).status_code == 500
+    row = _events(env)["evt_f"]
+    assert row.result == "failed" and row.error == "RuntimeError: Stripe unreachable"  # no query values kept
+    page = as_(env, "admin").get("/admin/payments/events").text
+    assert "Couldn&#39;t update" in page and "tries again on its own" in page
+
+    monkeypatch.setattr(client_payments.stripe_api, "get_checkout_session", real)
+    assert send_event(completed("cs_test_1", "evt_f")).json()["result"] == "applied"  # not "duplicate"
+    rows = _events(env)
+    assert len(rows) == 1 and rows["evt_f"].result == "applied" and rows["evt_f"].error is None
+    assert send_event(completed("cs_test_1", "evt_f")).json()["result"] == "duplicate"
+    db = env["Session"]()
+    assert db.get(Invoice, env["invoice_id"]).status == "paid"
+    db.close()
+
+
+def test_recheck_from_gateway_events(env, fake_stripe):
+    client, admin = as_(env, "client"), as_(env, "admin")
+    start(client, env["invoice_id"])
+    fake_stripe.state["cs_test_1"] = "paid"
+    db = env["Session"]()
+    pay = db.query(Payment).one()
+    db.close()
+    r = admin.post(f"/admin/payments/payments/{pay.id}/sync", data={"back": "events"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/admin/payments/events?saved=")
+
+
+def test_rejected_requests_are_capped_and_old_events_pruned(env, fake_stripe):
+    from datetime import datetime, timedelta, timezone
+    from app.platform.models.billing import PaymentEvent
+    from app.platform.services import gateway_events
+    for _ in range(gateway_events.REJECTED_PER_HOUR + 5):
+        send_event(completed("cs_x"), secret="whsec_wrong")
+    assert sum(e.result == "rejected" for e in _events(env).values()) == gateway_events.REJECTED_PER_HOUR
+
+    db = env["Session"]()
+    old = datetime.now(timezone.utc) - timedelta(days=gateway_events.KEEP_DAYS + 1)
+    db.add_all([PaymentEvent(gateway="stripe", event_id="old_ok", event_type="charge.refunded", received_at=old),
+                PaymentEvent(gateway="stripe", event_id="old_dispute", event_type="charge.dispute.created", received_at=old),
+                PaymentEvent(gateway="stripe", event_id="old_handled", event_type="charge.dispute.created", received_at=old,
+                             handled_at=old)])
+    db.commit()
+    assert gateway_events.prune(db) == 2
+    db.close()
+    rows = _events(env)
+    assert "old_dispute" in rows and "old_ok" not in rows and "old_handled" not in rows  # unhandled dispute kept
+
+
+def test_razorpay_event_details():
+    from app.platform.services import gateway_events
+    event = {"payload": {"payment": {"entity": {"id": "pay_1", "amount": 1250000, "currency": "INR"}}}}
+    assert gateway_events.details("razorpay", "payment.captured", event) == (Decimal("12500.00"), "INR", "pay_1")
+    dispute = {"payload": {"payment": {"entity": {"id": "pay_1", "amount": 1250000}},
+                           "dispute": {"entity": {"id": "disp_1", "amount": 500000, "currency": "INR"}}}}
+    assert gateway_events.details("razorpay", "payment.dispute.created", dispute) == (Decimal("5000.00"), "INR", "disp_1")
+    assert gateway_events.label("payment.dispute.created") == "Dispute opened"
+
+
+def test_backfill_from_stripe_event_list(env, fake_stripe, monkeypatch, capsys):
+    """backfill_gateway_events.py: fills the amount on rows from before Gateway events, adds events the webhook missed
+    (applied like the webhook, with Stripe's own time), and saves nothing on a dry run."""
+    import backfill_gateway_events as backfill
+    from app.platform.models.billing import PaymentEvent
+    from app.platform.services import stripe_api
+    client = as_(env, "client")
+    start(client, env["invoice_id"])
+    fake_stripe.state["cs_test_1"] = "paid"
+    db = env["Session"]()
+    db.add(PaymentEvent(gateway="stripe", event_id="evt_old", event_type="checkout.session.completed"))  # pre-Dec 26 row
+    db.commit()
+    db.close()
+    events = [  # Stripe lists newest first
+        {"id": "evt_missed", "type": "checkout.session.async_payment_succeeded", "created": 1_766_700_000,
+         "data": {"object": {"id": "cs_test_1", "amount_total": 15000, "currency": "usd"}}},
+        {"id": "evt_old", "type": "checkout.session.completed", "created": 1_766_600_000,
+         "data": {"object": {"id": "cs_test_1", "amount_total": 15000, "currency": "usd"}}},
+    ]
+    calls = []
+
+    def fake_call(method, path, data=None, idempotency_key=None):
+        calls.append((path, data))
+        return {"data": events, "has_more": False}
+
+    monkeypatch.setattr(stripe_api, "_call", fake_call)
+    monkeypatch.setattr(backfill, "SessionLocal", env["Session"])
+    assert backfill.main(write=False) == 0
+    assert "1 to add, 1 to fill in" in capsys.readouterr().out
+    assert set(_events(env)) == {"evt_old"} and _events(env)["evt_old"].amount is None  # dry run saved nothing
+    assert calls[0][0] == "/events" and "charge.dispute.created" in calls[0][1]["types"]
+
+    assert backfill.main(write=True) == 0
+    rows = _events(env)
+    assert rows["evt_old"].amount == Decimal("150.00") and rows["evt_old"].object_id == "cs_test_1"
+    assert rows["evt_missed"].result == "applied"
+    assert rows["evt_missed"].received_at.replace(tzinfo=None) == datetime.fromtimestamp(1_766_700_000, timezone.utc).replace(tzinfo=None)
+    db = env["Session"]()
+    assert db.get(Invoice, env["invoice_id"]).status == "paid"  # the missed webhook's payment is recorded
+    db.close()
+    assert backfill.main(write=True) == 0
+    assert "0 to add, 0 to fill in, 2 already complete" in capsys.readouterr().out.splitlines()[-1]
+
+
+def test_pay_in_inr_is_hidden_until_switched_on(env, monkeypatch):
+    """Client feedback, Dec 2026: only Pay in USD shows for now; PAY_IN_INR_ON=true brings Pay in INR back."""
+    monkeypatch.setattr(settings, "PAY_IN_INR_ON", False)
+    page = as_(env, "client").get("/client/make-payment").text
+    assert "<strong>Pay in USD</strong>" in page and "<strong>Pay in INR</strong>" not in page
+    assert 'data-pay-panel="inr"' not in page and 'value="inr"' not in page
+    monkeypatch.setattr(settings, "PAY_IN_INR_ON", True)
+    assert "<strong>Pay in INR</strong>" in as_(env, "client").get("/client/make-payment").text

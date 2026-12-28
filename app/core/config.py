@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     CLIENT_DOCUMENTS_DIR: str = "storage/client_documents"
     MAX_UPLOAD_SIZE_MB: int = 30
     ALLOWED_EXTENSIONS: list[str] = [".pdf", ".png", ".jpg", ".jpeg", ".csv", ".docx", ".xlsx", ".txt"]
+    # Client tax documents (Upload Documents, re-uploads, staff/admin uploads to a case): client feedback, Dec 2026.
+    # ALLOWED_EXTENSIONS above still covers chat attachments and HR staff files.
+    DOCUMENT_EXTENSIONS: list[str] = [".jpg", ".jpeg", ".png", ".pdf", ".csv", ".doc", ".docx", ".xls", ".xlsx"]
     # Where uploaded files (client documents, chat attachments, payment proofs, staff documents) are kept:
     # "local" = this server's disk (development), "r2" = the private Cloudflare R2 bucket (production, token
     # "app-documents"). Encrypted either way; profile pictures always stay on disk (app/platform/services/storage_provider.py).
@@ -84,6 +87,9 @@ class Settings(BaseSettings):
     EMAIL_REPLY_TO: str = "support@covrenttax.com"  # where a client's reply to an app email goes
 
     # Payments: where clients send manual payments. Blank values hide that option's details.
+    # "Pay in INR" on Make Payment: hidden for now (client feedback, Dec 2026; wanted back around Jan 10 2027).
+    # Set PAY_IN_INR_ON=true in .env and restart to show it again. Only the option is hidden.
+    PAY_IN_INR_ON: bool = False
     PAYMENT_UPI_ID: str = ""             # e.g. "covrenttax@icici"
     PAYMENT_UPI_PAYEE: str = ""          # name shown in the UPI app
     PAYMENT_BANK_DETAILS: str = ""       # wire / ACH instructions, one item per line (a quoted multi-line value in .env)

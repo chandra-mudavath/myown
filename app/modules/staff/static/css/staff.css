@@ -355,6 +355,10 @@ html[data-theme="dark"] .staff-sidebar .sidebar-nav-item.is-parent-active { colo
 .staff-stage-pill.tone-amber { color: #92400e;  /* FIX-25: stays 4.5:1 on a hovered row */ background: rgba(217, 119, 6, 0.12); }
 .staff-stage-pill.tone-green { color: #166534; background: rgba(22, 163, 74, 0.12); }
 .staff-stage-pill.tone-coral { color: #b91c1c; background: rgba(220, 38, 38, 0.1); }
+/* Documents for client review: one simple table (client feedback, Dec 2026) */
+.review-table__comment { max-width: 22rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+.review-table__again td { background: rgba(220, 38, 38, 0.03); }
+.review-table__again .review-docs__upload { margin: 0; padding: 0.25rem 0; }
 
 .staff-row-action { display: inline-flex; align-items: center; gap: 4px; height: 30px; vertical-align: middle; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 0.78rem; font-weight: 600; text-decoration: none; }
 .staff-row-action + .staff-row-action { margin-left: 6px; }

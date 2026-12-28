@@ -362,7 +362,7 @@ def admin_case_detail(
     if not filing:
         raise HTTPException(status_code=404, detail="Tax filing not found")
     access_log.record(db, request, account.id, "case_details_viewed", "tax_filing", filing.id)  # bank, FBAR and e-file details
-    show_pins = request.query_params.get("show_pins") == "1"
+    show_pins = bool(intake.section(db, filing, intake.EFILE))  # shown in full since Dec 2026; each view logged (E3-05)
     if show_pins:
         access_log.record(db, request, account.id, "efile_pins_viewed", "tax_filing", filing.id)
 
@@ -402,7 +402,7 @@ def admin_case_detail(
             # (client feedback, Nov 2026)
             "case": _case_view(db, filing),
             **_intake_context(db, filing),
-            "efile_pins": efile_pins(intake.section(db, filing, intake.EFILE), show_pins),  # masked unless asked (E3-05)
+            "efile_pins": efile_pins(intake.section(db, filing, intake.EFILE), show_pins),
             "billing": client_payments.client_billing(db, filing.client_id, filing),
             "comments": _case_comments(db, filing),
             "client_nav": _client_nav(db, filing, "case"),

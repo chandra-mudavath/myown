@@ -126,7 +126,10 @@ class Payment(Base):
 
 
 class PaymentEvent(Base):
-    """A webhook event already handled, so a redelivered event (gateways retry) is never applied twice."""
+    """A webhook the gateway sent, so a redelivered event (gateways retry) is never applied twice, and admins see every
+    one under Gateway events (Dec 2026). result: applied (changed one of our payments), ignored (not one of ours),
+    failed (we couldn't apply it; the gateway retries and a later success updates this row), rejected (the signature
+    didn't check out; nothing was read from it). The payload itself isn't kept: it carries client email and card details."""
     __tablename__ = "payment_events"
     __table_args__ = (UniqueConstraint("gateway", "event_id", name="uq_payment_events_gateway_event"),)
 
@@ -135,7 +138,15 @@ class PaymentEvent(Base):
     event_id: Mapped[str] = mapped_column(String(100), nullable=False)
     event_type: Mapped[str] = mapped_column(String(100), nullable=False)
     payment_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("payments.id", ondelete="SET NULL"), index=True, nullable=True)
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True, nullable=False)
+    result: Mapped[str] = mapped_column(String(20), default="applied", server_default="applied", nullable=False)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)  # in `currency`, as the gateway sent it
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    object_id: Mapped[str | None] = mapped_column(String(100), nullable=True)  # the gateway's session / charge / dispute id
+    error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    handled_by_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("auth_accounts.id", ondelete="SET NULL"), nullable=True)
+    handled_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class VirtualAccount(Base):

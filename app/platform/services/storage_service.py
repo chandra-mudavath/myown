@@ -30,7 +30,14 @@ def read_upload(file: UploadFile, max_mb: int | None = None) -> bytes:
 
 # What a real file of each allowed type starts with (FIX-23: the name alone isn't trusted)
 _TYPE_NAMES = {".pdf": "PDF", ".png": "PNG image", ".jpg": "JPG image", ".jpeg": "JPG image", ".docx": "Word document",
-               ".xlsx": "Excel file", ".csv": "CSV file", ".txt": "text file"}
+               ".xlsx": "Excel file", ".csv": "CSV file", ".txt": "text file", ".doc": "Word document",
+               ".xls": "Excel file"}
+
+
+def document_types_error(ext: str) -> str:
+    """The message for a client document of a type we don't take."""
+    kinds = ", ".join(e.lstrip(".").upper() for e in settings.DOCUMENT_EXTENSIONS)
+    return f"{(ext or 'This file type').lstrip('.').upper()} files can't be uploaded. Use {kinds}."
 
 
 def content_problem(data: bytes, ext: str, name: str = "") -> str | None:
@@ -49,6 +56,8 @@ def content_problem(data: bytes, ext: str, name: str = "") -> str | None:
         ok = data.startswith(b"\xff\xd8\xff")
     elif ext in (".docx", ".xlsx"):
         ok = data.startswith(b"PK\x03\x04")
+    elif ext in (".doc", ".xls"):  # older Office files (OLE2)
+        ok = data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
     elif ext in (".csv", ".txt"):
         ok = b"\x00" not in data[:4096] and not data.startswith((b"MZ", b"%PDF", b"PK\x03\x04"))
     if not ok:
@@ -101,9 +110,8 @@ def save_document_file(
 
     original_filename = file.filename or "uploaded_document"
     ext = os.path.splitext(original_filename)[1].lower()
-    if ext not in settings.ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail=f"File extension {ext} not allowed. Supported: {', '.join(settings.ALLOWED_EXTENSIONS)}")
+    if ext not in settings.DOCUMENT_EXTENSIONS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=document_types_error(ext))
     file_bytes = read_upload(file)
     problem = content_problem(file_bytes, ext)
     if problem:

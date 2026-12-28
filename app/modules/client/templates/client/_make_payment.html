@@ -35,16 +35,15 @@
         <p class="cx-pay__due">Your payment is in the amount of <strong>${{ "{:,.2f}".format(due) }}</strong></p>
         {% elif paid_up %}
         {#- WF-07: the invoice is paid; was shown as "No invoice yet" with an advance-payment form -#}
-        <div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p><strong>Paid in full.</strong> Invoice {{ paid_list | map(attribute="invoice_number") | join(", ") }} is paid, so there's nothing to pay for {{ selected_year or "this year" }}. Your receipt is under <a class="cx-link" href="/client/tax-summary#payment-details">Tax Summary · Payment details</a>.</p></div>
-        {% else %}
-        <div class="cx-alert">{{ ci("info") }}<p><strong>No invoice yet.</strong> You can still pay any amount now as an advance payment. It counts towards your fee once your tax team issues the invoice.</p></div>
+        <div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p><strong>Paid in full.</strong> Invoice {{ paid_list | map(attribute="invoice_number") | join(", ") }} is paid, so there's nothing to pay for {{ selected_year or "this year" }}. Your receipt is under <a class="cx-link" href="#payment-details">Payment details</a> below.</p></div>
+        {#- No invoice: the "No invoice yet … advance payment" note was removed (client feedback, Dec 2026) -#}
         {% endif %}
         {% if not paid_up %}
         <p class="cx-pay__terms">By proceeding with payment, <strong>you confirm</strong> that you have <strong>carefully reviewed your Tax Estimate / Summary</strong>
             and agree to the <a class="cx-link" href="/terms-and-conditions" target="_blank" rel="noopener">Terms of Service</a>.</p>
 
         {% if has_pending or advance_pending %}
-        <div class="cx-alert cx-alert--success">{{ ci("clock") }}<p>We're verifying a payment you sent earlier; see <a class="cx-link" href="/client/tax-summary#payment-details">Payment details</a>. You can still make another payment below.</p></div>
+        <div class="cx-alert cx-alert--success">{{ ci("clock") }}<p>We're verifying a payment you sent earlier; see <a class="cx-link" href="#payment-details">Payment details</a> below. You can still make another payment below.</p></div>
         {% endif %}
         {#- Was: {% if not amount_due %} "No payment is due yet" {% elif not payable %} "verifying" {% else %} the options -#}
         <div class="cx-pay__split">
@@ -54,10 +53,13 @@
                     <input type="radio" name="pay_option" value="usd" checked data-pay-option />
                     <span><strong>Pay in USD</strong><small>Card, Apple Pay, Google Pay or US bank account (ACH)</small></span>
                 </label>
+                {#- Pay in INR: hidden for now (client feedback, Dec 2026); PAY_IN_INR_ON=true in .env shows it again -#}
+                {% if inr_on %}
                 <label class="cx-pay__option">
                     <input type="radio" name="pay_option" value="inr" data-pay-option />
                     <span><strong>Pay in INR</strong><small>{% if rzp_on %}UPI / QR, cards, net banking{% if smart_collect_on %}, bank transfer{% endif %}{% else %}UPI / QR{% if bank_lines_in %} or bank transfer{% endif %}{% endif %}</small></span>
                 </label>
+                {% endif %}
             </div>
 
             {#- Right: what the chosen option needs -#}
@@ -67,6 +69,7 @@
                     <div class="cx-pay__brands"><span>VISA · Mastercard · Amex · ACH &amp; more</span><span>Secured by Stripe</span></div>
                 </div>
 
+                {% if inr_on %}{#- Pay in INR panel: see above -#}
                 <div data-pay-panel="inr" hidden>
                     {#- Currency converter (client feedback, Nov 2026): any currency to any other at market rates,
                         for information only. The amount starts empty (no default amounts). -#}
@@ -202,6 +205,7 @@
                     </form>
                     {% endif %}
                 </div>
+                {% endif %}{#- inr_on -#}
             </div>
         </div>
         {% endif %}{#- not paid_up -#}
@@ -253,7 +257,7 @@
             <p class="cx-muted cx-paydlg__note">Next, you'll pay by card, Apple Pay, Google Pay or US bank account on Stripe's secure page, then come straight back here.</p>
             {% else %}
             <button type="button" class="cx-btn cx-btn--primary cx-paydlg__go" disabled>Continue to payment</button>
-            <p class="cx-paydlg__note cx-paydlg__note--off">Card payment isn't switched on yet. Please use <strong>Pay in INR</strong>, or contact your tax team.</p>
+            <p class="cx-paydlg__note cx-paydlg__note--off">Card payment isn't switched on yet. Please {% if inr_on %}use <strong>Pay in INR</strong>, or {% endif %}contact your tax team.</p>
             {% endif %}
         </div>
     </form>

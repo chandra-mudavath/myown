@@ -1,0 +1,103 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Gateway events - Admin - {{ app_name }}{% endblock %}
+{% set crumb = 'Gateway events' %}
+{% set no_rail = true %}
+
+{#- Gateway events (Dec 2026): every message Stripe and Razorpay sent about a payment, newest first.
+    Needs attention = a dispute just opened, an event we couldn't apply (the gateway is retrying), a request whose
+    signature didn't check out, or money for a payment we don't know. An admin marks each one handled with a note. -#}
+{% block main %}
+    <section class="admin-welcome">
+        <div class="admin-page-topbar">
+            <div>
+                <span class="admin-kicker">Billing</span>
+                <h1>Gateway events</h1>
+                <p>Stripe (USD) and Razorpay (INR) tell our site when a client pays, gets a refund or raises a dispute, and the invoice updates on its own. Most rows need nothing from you: only the ones under Action needed do. Times are India time; kept for {{ keep_days }} days.</p>
+            </div>
+        </div>
+    </section>
+
+    {% if error %}<div class="alert alert--error admin-alert" role="alert">{{ error }}</div>{% endif %}
+    {% if saved %}<div class="alert alert--success admin-alert" role="status">{{ saved }}</div>{% endif %}
+
+    {% if attention %}
+    <div class="alert alert--error admin-alert" role="status">
+        <strong>{{ attention }} event{{ 's' if attention != 1 else '' }} need{{ 's' if attention == 1 else '' }} action.</strong>
+        Each row says what to do. Once done, press Mark as handled and write what you did.
+    </div>
+    {% endif %}
+
+    <section class="admin-section">
+        <form method="get" action="/admin/payments/events" class="admin-filter-bar">
+            <input type="hidden" name="view" value="{{ view }}">
+            <select name="gateway" class="admin-filter-select" aria-label="Gateway" onchange="this.form.submit()">
+                <option value="">Stripe and Razorpay</option>
+                {% for key, name in gateways.items() %}<option value="{{ key }}"{% if gateway == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+            <noscript><button type="submit" class="admin-filter-btn">Show</button></noscript>
+        </form>
+        <nav class="admin-chips" aria-label="Filter events">
+            {% for key, name in views %}
+            <a href="/admin/payments/events?view={{ key }}{% if gateway %}&amp;gateway={{ gateway }}{% endif %}" class="admin-chip{% if view == key %} is-active{% endif %}">{{ name }}{% if key == 'attention' and attention %} ({{ attention }}){% endif %}</a>
+            {% endfor %}
+        </nav>
+
+        <div class="admin-table-panel">
+            <table class="admin-table admin-table--money">
+                <thead><tr><th>Date</th><th>Gateway</th><th>Paid by</th><th>Invoice</th><th>Client</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for r in events %}
+                    {% set ev = r.event %}
+                    <tr>
+                        <td class="admin-nowrap">{{ r.at.strftime('%b %d, %Y') }}<small class="admin-muted">{{ r.at.strftime('%I:%M %p') }}</small></td>
+                        <td>{{ r.gateway }}</td>
+                        <td>{{ r.paid_by or '—' }}</td>
+                        <td>
+                            {% if r.invoice %}<a href="/admin/payments/invoices/{{ r.invoice.id }}" class="link-primary">{{ r.invoice.invoice_number }}</a>
+                            {% elif r.payment %}<span class="admin-muted">Advance payment</span>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td>{% if r.client_name %}{{ r.client_name }}<small class="admin-muted">{{ r.client_number }}</small>{% else %}—{% endif %}</td>
+                        <td>{% if ev.amount is not none %}{{ '$' if ev.currency == 'USD' else '₹' if ev.currency == 'INR' else '' }}{{ '{:,.2f}'.format(ev.amount) }}{% if ev.currency not in ('USD', 'INR') and ev.currency %} {{ ev.currency }}{% endif %}{% else %}—{% endif %}</td>
+                        <td>
+                            <span class="admin-pill admin-pill--{{ r.tone }}">{{ r.status }}</span>
+                            {% if ev.handled_at %}<span class="admin-pill admin-pill--green">Handled</span><small class="admin-muted">{{ r.handled_at.strftime('%b %d') }}: {{ ev.handled_note }}</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if r.attention %}
+                            {#- One button keeps the column narrow; the popover holds what to do and every action -#}
+                            <details class="admin-doc-pop">
+                                <summary class="admin-mini-btn">Take action</summary>
+                                <div class="admin-pop-form">
+                                    <p>{{ r.hint }}</p>
+                                    {% if ev.error %}<small class="admin-muted">Error: {{ ev.error }}</small>{% endif %}
+                                    {% if r.dashboard_url or (r.can_recheck and not r.dispute) %}
+                                    <div class="admin-doc-actions">
+                                        {% if r.dashboard_url %}<a class="admin-mini-btn" href="{{ r.dashboard_url }}" target="_blank" rel="noopener noreferrer">{{ 'Respond in ' ~ r.gateway if r.dispute else 'Open in ' ~ r.gateway }}</a>{% endif %}
+                                        {% if r.can_recheck and not r.dispute %}
+                                        <form method="post" action="/admin/payments/payments/{{ r.payment.id }}/sync">
+                                            <input type="hidden" name="back" value="events">
+                                            <button type="submit" class="admin-mini-btn">Re-check</button>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                    {% endif %}
+                                    <form method="post" action="/admin/payments/events/{{ ev.id }}/handled">
+                                        <label for="note-{{ ev.id }}">Done? Write what you did</label>
+                                        <textarea id="note-{{ ev.id }}" name="note" rows="3" maxlength="500" required placeholder="e.g. Sent the signed engagement letter as evidence in Stripe."></textarea>
+                                        <button type="submit" class="admin-filter-btn">Mark as handled</button>
+                                    </form>
+                                </div>
+                            </details>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="admin-empty"><span class="admin-empty-text">{% if view == 'attention' %}Nothing needs action. Payments are updating on their own.{% else %}No events here yet.{% endif %}</span></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if events | length >= 200 %}<p class="admin-form-hint">Showing the latest 200. Use the filters to narrow the list.</p>{% endif %}
+    </section>
+{% endblock %}

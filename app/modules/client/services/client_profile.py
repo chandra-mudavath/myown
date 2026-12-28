@@ -46,7 +46,8 @@ def profile_completion(client: Client, account: AuthAccount) -> tuple[int, list[
 def serialize_profile(client: Client, account: AuthAccount) -> dict[str, object]:
     percentage, missing = profile_completion(client, account)
     return {
-        "ssn_masked": f"•••-••-{client.ssn[-4:]}" if client.ssn else "",  # the full SSN never goes to the browser
+        # Clients see the last 4 digits only; staff / admin see it in full (client feedback, Dec 2026)
+        "ssn_masked": f"•••-••-{client.ssn[-4:]}" if client.ssn else "",
         "first_name": client.first_name,
         "middle_name": client.middle_name,
         "no_middle_name": bool(client.no_middle_name),

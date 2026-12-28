@@ -169,12 +169,13 @@
                 {% endif %}
             </section>
 
-            {#- Personal Info → Marital status (saved per tax year); the spouse's SSN / ITIN only ever masked -#}
+            {#- Personal Info → Taxpayer details: filing status + spouse (was the Marital status tab until Dec 2026; saved per
+                tax year); SSN / ITIN in full for the tax team (Dec 2026) -#}
             <section class="case-section" id="sec-marital" data-tab="personal" data-label="Marital status" role="tabpanel">
                 {{ section_head(ci("user", "ci ci--sm"), "Marital status", 'complete' if marital and marital.saved else 'in_progress' if marital else 'not_started') }}
                 {% if marital %}
-                {{ facts([("Married (as of Dec 31, " ~ case.tax_year ~ ")", marital.married | capitalize if marital.married else '')]) }}
-                {% if marital.married == 'yes' %}
+                {{ facts([("Filing status (as of Dec 31, " ~ case.tax_year ~ ")", marital.filing_status)]) }}
+                {% if marital.has_spouse %}
                 <h3 class="case-subhead">Spouse details</h3>
                 {{ facts(marital.facts) }}
                 {% endif %}
@@ -190,7 +191,7 @@
                 {% if dependents %}
                 <ul class="case-answers">
                     {% for d in dependents %}
-                    <li><span>{{ d.first_name }} {{ d.last_name }}<small class="case-notes__detail">{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · ID: {{ (d.id_type | upper ~ (' ' ~ d.id_masked if d.id_masked else '')) if d.id_type != 'applying' else 'Applying' }}{% if d.months %} · {{ d.months }} months with the client{% endif %}</small></span></li>
+                    <li><span>{{ d.first_name }} {{ d.last_name }}<small class="case-notes__detail">{{ d.relationship }}{% if d.date_of_birth %} · born {{ d.date_of_birth }}{% endif %} · ID: {{ (d.id_type | upper ~ (' ' ~ d.id_text if d.id_text else '')) if d.id_type != 'applying' else 'Applying ITIN' }}{% if d.visa %} · Visa {{ d.visa_other if d.visa == 'Other' else d.visa }}{% endif %}{% if d.months %} · {{ d.months }} months with the client{% endif %}{% if d.itin_line %}<br>{{ d.itin_line }}{% endif %}</small></span></li>
                     {% endfor %}
                 </ul>
                 {% else %}
@@ -215,7 +216,7 @@
             <section class="case-section" id="sec-03" data-tab="personal" data-label="Spouse" role="tabpanel">
                 {{ section_head("03", "Spouse", status["03"]) }}
                 {% if case.married %}{{ facts(case.spouse) }}
-                {% if spouse_id %}{{ facts([("SSN / ITIN", 'Applying' if spouse_id.type == 'applying' else (spouse_id.type | upper) ~ ' ' ~ spouse_id.masked)]) }}{% endif %}
+                {% if spouse_id %}{{ facts([("SSN / ITIN", 'Applying' if spouse_id.type == 'applying' else (spouse_id.type | upper) ~ ' ' ~ spouse_id.text)]) }}{% endif %}
                 {% else %}<p class="case-none">Not needed for this filing status.</p>{% endif %}
             </section>
 
@@ -329,11 +330,16 @@
                 {% if bank.refund_method == 'check' %}
                 <p class="case-none">Refund by <strong>paper check</strong>, mailed to the address on file.</p>
                 {% else %}
-                {{ facts([("Refund by", "Direct deposit"), ("Bank", bank.bank_name), ("Account type", bank.account_type | capitalize),
-                          ("Routing number (electronic)", bank.routing_number), ("Account number", bank.account_masked),
-                          ("Account holder", bank.holder_name)]) }}
+                {#- Up to 3 accounts (Dec 2026); the tax team decides which one the refund goes to -#}
+                {{ facts([("Refund by", "Direct deposit"), ("Accounts saved", bank.accounts | length)]) }}
+                {% for a in bank.accounts %}
+                <h3 class="case-subhead">Account {{ loop.index }}</h3>
+                {{ facts([("Bank", a.bank_name), ("Account type", a.account_type | capitalize),
+                          ("Routing number (electronic)", a.routing_number), ("Account number", a.account_number),
+                          ("Account holder", a.holder_name)]) }}
+                {% endfor %}
                 {% endif %}
-                <p class="staff-cell-muted" style="margin:8px 0 0;">Saved {{ bank_row.updated_at.strftime('%b %d, %Y') }}. Only the last 4 digits of the account number are shown here.</p>
+                <p class="staff-cell-muted" style="margin:8px 0 0;">Saved {{ bank_row.updated_at.strftime('%b %d, %Y') }}.</p>
                 {% else %}
                 <p class="case-none">The client hasn't saved refund bank details for {{ case.tax_year }} yet.</p>
                 {% endif %}
@@ -441,7 +447,7 @@
             </section>
 
             {#- FBAR (FinCEN 114) as the client fills it (Dec 2026): Filer information | Owned separately | Owned jointly.
-                Account numbers and TINs masked. -#}
+                Account numbers and TINs in full for staff (Dec 2026). -#}
             {% set fl = fbar.filer if fbar else {} %}
             <section class="case-section" id="sec-fbar" data-tab="fbar" data-label="Filer information" role="tabpanel">
                 {{ section_head(ci("user", "ci ci--sm"), "Filer information", 'complete' if fbar_row and fbar_row.submitted_at else 'in_progress' if fl.get('first_name') else 'not_started') }}
@@ -450,7 +456,7 @@
                 {% endif %}
                 {% if fl.get('first_name') %}
                 {{ facts([("Filer", (fl.first_name ~ ' ' ~ (fl.middle_name or '') ~ ' ' ~ fl.last_name) | replace('  ', ' ')), ("Type of filer", fl.filer_type),
-                          ("US taxpayer ID", fl.tin_masked if fl.has_tin == 'yes' else 'None'),
+                          ("US taxpayer ID", fl.tin_text if fl.has_tin == 'yes' else 'None'),
                           ("Foreign ID", ((fl.fid_type | capitalize) ~ ' ' ~ fl.fid_number ~ (' (' ~ fl.fid_country ~ ')' if fl.fid_country else '')) if fl.fid_number else ''),
                           ("Date of birth", fl.dob), ("Address", [fl.address, fl.city, fl.state, fl.zip, fl.country] | select | join(', ')),
                           ("25 or more accounts", fl.many_accounts | capitalize)]) }}
@@ -466,7 +472,7 @@
                 {% if items %}
                 <ul class="case-answers">
                     {% for a in items %}
-                    <li><span>{{ a.institution }} · {{ a.number_masked }}<small class="case-notes__detail">{{ a.type }}{% if a.owner %} · {{ a.owner }}{% endif %}{% if a.joint_last %} · {{ a.joint_count }} joint owner(s), principal {{ a.joint_last }} (TIN {{ a.joint_tin_masked }}){% endif %} · {{ a.address }}</small></span><strong>${{ a.max_value }}</strong></li>
+                    <li><span>{{ a.institution }} · {{ a.number_masked }}<small class="case-notes__detail">{{ a.type }}{% if a.owner %} · {{ a.owner }}{% endif %}{% if a.joint_last %} · {{ a.joint_count }} joint owner(s), principal {{ a.joint_last }} (TIN {{ a.joint_tin_text }}){% endif %} · {{ a.address }}</small></span><strong>${{ a.max_value }}</strong></li>
                     {% endfor %}
                 </ul>
                 {% else %}
@@ -480,10 +486,8 @@
                 {{ section_head("14", "E-file authorization", 'complete' if efile_row else 'not_started') }}
                 {% if efile_row %}
                 {{ facts([("Signed", efile_row.submitted_at.strftime('%b %d, %Y · %H:%M')), ("Taxpayer PIN", efile_pins.taxpayer),
-                          ("Spouse PIN", efile_pins.spouse)]) }}
-                {% if can_show_pins %}
-                <p class="case-none">{% if efile_pins.shown %}<a href="{{ request.url.path }}#sec-efile">Hide PINs</a>{% else %}<a href="{{ request.url.path }}?show_pins=1#sec-efile">Show PINs</a> (needed to transmit the return; each view is recorded){% endif %}</p>
-                {% endif %}
+                          ("Spouse PIN", efile_pins.spouse), ("Taxpayer IP PIN", efile_pins.taxpayer_ip),
+                          ("Spouse IP PIN", efile_pins.spouse_ip), ("Client comment", efile_pins.comment)]) }}
                 {% else %}
                 <p class="case-none">The client hasn't signed Form 8879 for {{ case.tax_year }} yet.</p>
                 {% endif %}

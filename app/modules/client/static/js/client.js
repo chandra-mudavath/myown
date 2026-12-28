@@ -303,3 +303,47 @@
         today.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
     }
 })();
+
+// ── Edit saved number (Bank Details, FBAR) ─────────────
+// Masked boxes show the last 4 digits only; this button fills in the client's saved number in full so it can be
+// corrected (client feedback, Dec 2026). The full number is fetched only on click and never cached.
+document.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-cx-reveal]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+        const response = await fetch("/client/api/secure-numbers", { cache: "no-store" });
+        const value = response.ok ? (await response.json())[button.dataset.cxReveal] : "";
+        if (!value) { button.disabled = false; return; }
+        const form = button.closest("form") || document;
+        button.dataset.cxRevealInto.split(" ").forEach((name) => {
+            const box = form.querySelector(`[name="${name}"]`);
+            if (box) box.value = value;
+        });
+        button.hidden = true;
+        const first = form.querySelector(`[name="${button.dataset.cxRevealInto.split(" ")[0]}"]`);
+        if (first) first.focus();
+    } catch (error) {
+        button.disabled = false;
+    }
+});
+
+// ── SSN / ITIN boxes ([data-cx-taxid]) ─────────────────
+// Digits only, at most 9, dashes added as you type (123-45-6789), and a clear message instead of the browser's
+// "Please match the requested format" (client feedback, Dec 2026).
+document.addEventListener("input", (e) => {
+    const box = e.target.closest && e.target.closest("[data-cx-taxid]");
+    if (!box) return;
+    const digits = box.value.replace(/\D/g, "").slice(0, 9);
+    const formatted = digits.length > 5 ? `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`
+        : digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
+    if (box.value !== formatted) box.value = formatted;
+    box.setCustomValidity("");
+});
+document.addEventListener("invalid", (e) => {
+    const box = e.target;
+    if (!box.matches || !box.matches("[data-cx-taxid]")) return;
+    const digits = box.value.replace(/\D/g, "").length;
+    box.setCustomValidity(box.validity.valueMissing ? "Enter the 9-digit number, e.g. 123-45-6789."
+        : `Enter 9 digits (you have ${digits}), e.g. 123-45-6789.`);
+}, true);

@@ -52,8 +52,20 @@ def test_document_upload_checks_extension_and_size(tmp_path, monkeypatch):
     with pytest.raises(AppError) as big:
         storage_service.save_document_file(_upload("big.pdf", b"0" * (1024 * 1024 + 1)), "C1", 2025, "F1", "W2")
     assert big.value.status_code == 413
-    _, _, mime, size = storage_service.save_document_file(_upload("notes.txt", b"hi"), "C1", 2025, "F1", "W2")
-    assert mime.startswith("text/plain") and size == 2
+    with pytest.raises(HTTPException):  # text files aren't taken as tax documents (client feedback, Dec 2026)
+        storage_service.save_document_file(_upload("notes.txt", b"hi"), "C1", 2025, "F1", "W2")
+    _, _, mime, size = storage_service.save_document_file(_upload("w2.csv", b"hi"), "C1", 2025, "F1", "W2")
+    assert mime.startswith("text/csv") and size == 2
+
+
+def test_old_office_files_are_accepted_as_documents(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage_service.settings, "CLIENT_DOCUMENTS_DIR", str(tmp_path))
+    ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64
+    for name, mime in (("w2.doc", "application/msword"), ("w2.xls", "application/vnd.ms-excel")):
+        _, _, got, _ = storage_service.save_document_file(_upload(name, ole), "C1", 2025, "F1", "W2")
+        assert got == mime
+    with pytest.raises(HTTPException):  # a renamed file isn't a real .doc
+        storage_service.save_document_file(_upload("fake.doc", b"MZ not a doc"), "C1", 2025, "F1", "W2")
 
 
 def test_avatar_must_really_be_an_image(tmp_path, monkeypatch):

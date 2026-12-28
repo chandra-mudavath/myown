@@ -30,7 +30,7 @@
         personal.querySelector('[name="gender"]').value = profile.gender || "";
         personal.querySelector('[name="date_of_birth"]').value = profile.date_of_birth || "";
         personal.querySelector('[name="occupation"]').value = profile.occupation || "";
-        // The SSN never comes back from the server: the box stays empty and shows the masked number
+        // The SSN never comes back from the server: the box stays empty and shows the last 4 digits (Dec 2026)
         const ssn = personal.querySelector('[name="ssn"]');
         ssn.value = "";
         ssn.placeholder = profile.ssn_masked || "123-45-6789";
@@ -54,15 +54,102 @@
         });
         section.querySelector(".edit-button").hidden = true;
         syncMiddleName();
+        syncSpouse();
+        if (section.querySelector('[data-form="personal"]') || section.matches('[data-form="personal"]')) fillSecureNumbers(section);
+    }
+
+    // Edit shows the saved SSN / ITIN, passport and visa numbers in full so the client can correct them; the page
+    // otherwise shows the last 4 digits only. Cancel / Save empties the boxes again (client feedback, Dec 2026).
+    async function fillSecureNumbers(section) {
+        try {
+            const response = await fetch("/client/api/secure-numbers", { cache: "no-store" });
+            if (!response.ok || !section.classList.contains("editing")) return;
+            const numbers = await response.json();
+            Object.entries(numbers).forEach(([name, value]) => {
+                const box = section.querySelector(`input[name="${name}"]`);
+                if (box && value && !box.value) box.value = value;
+            });
+        } catch (error) {
+            /* the boxes stay empty: blank keeps the saved number */
+        }
     }
 
     function cancelEdit(section) {
         setProfile(initialProfile);
+        resetSpouse();
         section.classList.remove("editing");
         section.querySelectorAll("input:not([readonly]), select").forEach((input) => {
             input.disabled = true;
         });
         section.querySelector(".edit-button").hidden = false;
+        syncSpouse();
+    }
+
+    // Filing status + spouse details (client feedback, Dec 2026; was the Marital status tab). Every status but Single
+    // shows Spouse details; hidden parts are switched off so their required fields never block Save.
+    const filingStatus = document.querySelector("[data-filing-status]");
+    const spouseBlock = document.querySelector("[data-spouse-block]");
+    const dateLabels = filingStatus ? JSON.parse(filingStatus.dataset.dateLabels || "{}") : {};
+    function showPart(el, show, editing) {
+        if (!el) return;
+        el.hidden = !show;
+        el.querySelectorAll("input, select").forEach((f) => { f.disabled = !show || !editing; });
+    }
+    function syncSpouse() {
+        if (!filingStatus || !spouseBlock) return;
+        const editing = !filingStatus.disabled;
+        const status = filingStatus.value;
+        showPart(spouseBlock, !!status && status !== "single", editing);
+        if (spouseBlock.hidden) return;
+        const idType = spouseBlock.querySelector('[name="spouse_id"]:checked');
+        const applying = !!idType && idType.value === "applying";
+        showPart(spouseBlock.querySelector("[data-spouse-idnum]"), !applying, editing);
+        spouseBlock.querySelector("[data-spouse-idnum-label]").textContent = `${idType && idType.value === "itin" ? "ITIN" : "SSN"} number`;
+        // Applying ITIN: "Apply ITIN through" us (passport / visa box) or Self
+        showPart(spouseBlock.querySelector("[data-spouse-itin-via]"), applying, editing);
+        showPart(spouseBlock.querySelector("[data-spouse-itin-block]"),
+            applying && spouseBlock.querySelector('[name="spouse_itin_via"]').value === "covrenttax", editing);
+        showPart(spouseBlock.querySelector("[data-spouse-visa-other]"),
+            spouseBlock.querySelector("[data-spouse-visa]").value === "Other", editing);
+        spouseBlock.querySelector("[data-spouse-date-label]").textContent = dateLabels[status] || "Date of marriage";
+    }
+    // Cancel puts back what was saved; a successful save makes the new answers the saved ones
+    function spouseFields() {
+        return filingStatus ? [filingStatus, ...spouseBlock.querySelectorAll("input, select")] : [];
+    }
+    function resetSpouse() {
+        spouseFields().forEach((f) => {
+            if (f.type === "radio") f.checked = f.defaultChecked;
+            else if (f.tagName === "SELECT") [...f.options].forEach((o) => { o.selected = o.defaultSelected; });
+            else f.value = f.defaultValue;
+        });
+    }
+    // Secure numbers (spouse SSN / ITIN, passport, visa) never come back: the box empties and shows the last 4 digits
+    function maskBox(box, mask, hint, emptyHint) {
+        if (!box) return;
+        box.value = box.defaultValue = "";
+        box.placeholder = mask ? (hint ? mask : `Saved ${mask} (leave blank to keep)`) : (box.dataset.emptyPlaceholder || "");
+        box.required = !mask;
+        if (hint) hint.textContent = mask ? `Saved as ${mask}. Leave blank to keep it.` : emptyHint;
+    }
+    function commitSpouse(idMasked, itinMasked) {
+        spouseFields().forEach((f) => {
+            if (f.type === "radio") f.defaultChecked = f.checked;
+            else if (f.tagName === "SELECT") [...f.options].forEach((o) => { o.defaultSelected = o.selected; });
+            else f.defaultValue = f.value;
+        });
+        if (!spouseBlock) return;
+        maskBox(spouseBlock.querySelector('[name="spouse_id_number"]'), idMasked,
+            spouseBlock.querySelector("[data-spouse-id-hint]"), "9 digits.");
+        Object.entries(itinMasked || {}).forEach(([key, mask]) => {
+            maskBox(spouseBlock.querySelector(`[name="itin_${key}"]`), mask);
+        });
+    }
+    if (filingStatus) {
+        document.querySelector('[data-form="personal"]').addEventListener("change", (e) => {
+            if (e.target.matches('[data-filing-status], [name="spouse_id"], [data-spouse-visa], [name="spouse_itin_via"]')) syncSpouse();
+        });
+        syncSpouse();
     }
 
     // "No middle name" ticked: the middle name box is cleared, switched off and not required
@@ -104,11 +191,13 @@
                 if (!response.ok) throw new Error(errorText(result, "We could not save your changes. Please try again."));
                 setProfile(result.profile);
                 initialProfile = result.profile;
+                if (form.dataset.form === "personal") commitSpouse(result.spouse_id_masked, result.itin_masked);
                 section.classList.remove("editing");
                 section.querySelectorAll("input:not([readonly]), select").forEach((input) => {
                     input.disabled = true;
                 });
                 section.querySelector(".edit-button").hidden = false;
+                if (form.dataset.form === "personal") syncSpouse();
                 showMessage(result.message, false);
             } catch (error) {
                 showMessage(error.message, true);

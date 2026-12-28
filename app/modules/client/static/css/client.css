@@ -5,7 +5,7 @@
 ════════════════════════════════════════ */
 
 :root {
-    --cx-sidebar-w: 264px;
+    --cx-sidebar-w: 232px;  /* was 264px; a little smaller (client feedback, Dec 2026) */
     --cx-topbar-h: 64px;
     --cx-radius: 14px;
     --cx-radius-sm: 10px;
@@ -447,6 +447,8 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 .cx-pagehead__sub { margin: 0.35rem 0 0; max-width: 68ch; color: var(--cx-muted); font-size: 0.93rem; }
 .cx-pagehead__actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .cx-pagehead__actions:empty { display: none; }
+/* Read by screen readers only (e.g. the hidden Make Payment page heading, the documents search label) */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ── Layout helpers ───────────────────── */
 .cx-stack > * + * { margin-top: 1.25rem; }
@@ -1070,24 +1072,40 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 /* ── Dropzone ─────────────────────────── */
 .cx-dropzone {
     position: relative;
+    /* One short line: icon, then the two texts side by side, only as wide as it needs (client feedback, Dec 2026).
+       Was a full-width centred column: display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
+       padding: 1.75rem 1rem; text-align: center; */
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-    padding: 1.75rem 1rem;
+    gap: 0.25rem 0.6rem;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    min-height: 2.66rem; /* same height as the Document type select beside it (padding + line + border) */
+    padding: 0.2rem 0.85rem 0.2rem 0.4rem;
     border: 2px dashed var(--cx-border-strong);
-    border-radius: 14px;
+    border-radius: 8px;
     background: var(--cx-card-2);
-    text-align: center;
+    text-align: left;
     cursor: pointer;
     transition: border-color 0.15s, background 0.15s;
 }
 
 .cx-dropzone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .cx-dropzone:hover, .cx-dropzone.is-drag { border-color: var(--cx-brand); background: var(--cx-brand-soft); }
-.cx-dropzone__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--cx-card); color: var(--cx-brand); box-shadow: var(--cx-shadow-sm); }
-.cx-dropzone strong { font-size: 0.95rem; }
-.cx-dropzone span { color: var(--cx-muted); font-size: 0.8rem; }
+.cx-dropzone__icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--cx-card); color: var(--cx-brand); box-shadow: var(--cx-shadow-sm); }
+.cx-dropzone strong { font-size: 0.84rem; }
+.cx-dropzone span { color: var(--cx-muted); font-size: 0.74rem; }
+.cx-dropzone__icon .ci { width: 1.05rem; height: 1.05rem; }
+.cx-dropzone > .cx-dropzone__icon { width: 26px; height: 26px; border-radius: 8px; }
+.cx-dropzone > span:last-child::before { content: "·"; margin-right: 0.6rem; }
+/* The hidden category input came first in the Document type column, pushing that field down (spacing rule) */
+.cx-upload-grid > .cx-stack > input[type="hidden"] + * { margin-top: 0; }
+/* Narrower screens: no room for the second text on the same line, so it is hidden */
+@media (max-width: 1280px) { .cx-dropzone { flex-wrap: nowrap; } .cx-dropzone > span:last-child { display: none; } }
+@media (max-width: 760px) { .cx-dropzone { width: 100%; } }
 
 .cx-filelist { display: grid; gap: 0.4rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 .cx-filelist li { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.7rem; border: 1px solid var(--cx-border); border-radius: 10px; background: var(--cx-card); font-size: 0.85rem; }
@@ -1509,6 +1527,15 @@ html[data-theme="dark"] .cx-body .cx-helpcard strong { color: #ffffff; }
 .cx-docthread__file.has-file { color: var(--cx-brand); border-color: var(--cx-brand); }
 .cx-docthread__file:focus-within { outline: 2px solid var(--cx-brand); outline-offset: 2px; }
 .cx-docthread__error { margin: 0; color: var(--cx-red); font-size: 0.8rem; }
+/* A form field the server found wrong (Bank Details, Dec 2026): red border and the reason under it */
+.cx-input[aria-invalid="true"], .cx-select[aria-invalid="true"] { border-color: var(--cx-red); box-shadow: 0 0 0 3px var(--cx-red-soft); }
+.cx-field-error { margin: 0; color: var(--cx-red); font-size: 0.78rem; }
+/* Review Documents: one simple table (client feedback, Dec 2026) */
+.cx-reviewtable td { vertical-align: middle; }
+.cx-reviewtable td:nth-child(4) { min-width: 14rem; }
+.cx-reviewtable .cx-input { min-height: 34px; padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.85rem; }
+.cx-reviewtable__comment { display: block; max-width: 22rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+.cx-reviewtable .cx-btn { white-space: nowrap; }
 .cx-doccard__note { display: flex; align-items: center; gap: 0.35rem; margin: 0.5rem 0 0; color: var(--cx-red); font-size: 0.78rem; font-weight: 600; }
 
 /* Refund Status: official government link cards */
@@ -1776,3 +1803,87 @@ html[data-theme="dark"] .cx-paydlg, html[data-theme="dark"] .cx-paydlg__main { b
 /* Fix 15 (Dec 2026): card titles may wrap on phones ("Where to find these numbers" ran past its card). */
 .cx-card__title { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .cx-card__title .cx-accent { white-space: normal; }
+
+/* Personal Info → Spouse details → Applying ITIN through us: the passport / visa box (client's screens, Dec 2026) */
+.cx-itin-box { margin: 0; padding: 0.9rem 1rem 1rem; border: 1px dashed var(--cx-border-strong, #cbd5e1); border-radius: 10px; min-width: 0; }
+.cx-itin-box legend { padding: 0 0.4rem; font-size: 0.82rem; font-weight: 700; color: var(--cx-ink-2, #334155); }
+/* "(fill as per SSN / ITIN Card)" on its own line under a heading (client feedback, Dec 2026) */
+.cx-card-note, .cx-legend .cx-card-note { display: block; margin-top: 0.15rem; font-size: 0.75rem; font-weight: 500; letter-spacing: 0; text-transform: none; color: #dc2626; white-space: normal; }
+html[data-theme="dark"] .cx-card-note, html[data-theme="dark"] .cx-legend .cx-card-note { color: #f87171; }
+
+/* "Edit saved number" under a masked box: fills in the client's saved number in full (client feedback, Dec 2026) */
+.cx-linkbtn { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.3rem; margin-top: 0.35rem; padding: 0; border: 0;
+    background: none; color: var(--cx-brand-600, #2563eb); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.cx-linkbtn:hover { text-decoration: underline; }
+.cx-linkbtn[hidden] { display: none; }
+
+/* Bank Details: saved accounts with Edit / Delete (client feedback, Dec 2026) — also the Dependents list */
+.cx-banklist { display: grid; gap: 0.65rem; margin: 0; padding: 0; list-style: none; }
+.cx-banklist li { display: flex; align-items: center; gap: 0.85rem; padding: 0.8rem 0.95rem; border: 1px solid var(--cx-border); border-radius: 12px; background: var(--cx-surface, #fff); }
+.cx-banklist li.is-editing { border-color: var(--cx-brand); box-shadow: 0 0 0 3px var(--cx-brand-soft, rgba(37, 99, 235, .12)); }
+.cx-banklist__icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--cx-brand-soft, #eff6ff); color: var(--cx-brand); }
+.cx-banklist__text { flex: 1; min-width: 0; display: grid; gap: 0.15rem; }
+.cx-banklist__text strong { font-size: 0.92rem; }
+.cx-banklist__text span { font-size: 0.8rem; color: var(--cx-muted); overflow-wrap: anywhere; }
+.cx-banklist__text b { font-weight: 600; color: var(--cx-ink-2); }
+.cx-banklist__actions { flex: none; display: flex; gap: 0.35rem; align-items: center; }
+.cx-banklist__actions form { margin: 0; }
+/* Bank Details: a more compact page (client feedback, Dec 2026) */
+.cx-bankpage { grid-template-columns: minmax(0, 1fr) 280px; gap: 1rem; }
+.cx-bankpage .cx-card__body { padding: 0.85rem 1rem; }
+.cx-bankpage .cx-legend { margin: 1.1rem 0 0.6rem; font-size: 0.74rem; }
+.cx-bankpage form:first-child > .cx-legend { margin-top: 0; }
+.cx-bankpage .cx-choices { gap: 0.6rem; }
+.cx-bankpage .cx-choice { gap: 0.6rem; padding: 0.6rem 0.75rem; border-radius: 10px; }
+.cx-bankpage .cx-choice__icon { width: 32px; height: 32px; border-radius: 8px; }
+.cx-bankpage .cx-choice strong { font-size: 0.86rem; }
+.cx-bankpage .cx-choice small { font-size: 0.75rem; }
+.cx-bankpage .cx-choice__tick { top: 0.55rem; right: 0.55rem; width: 18px; height: 18px; }
+.cx-bankpage .cx-choices + div { margin-top: 0.5rem !important; }
+.cx-bankpage .cx-form-grid { gap: 0.7rem 1rem; }
+.cx-bankpage .cx-confirm { margin-top: 0.85rem; padding: 0.55rem 0.8rem; }
+.cx-bankpage .cx-bankform__foot { margin-top: 0.75rem; }
+.cx-bankpage .cx-deptable__grid dt, .cx-bankpage .cx-deptable__grid dd { padding: 0.32rem 0.75rem; }
+.cx-bankpage aside.cx-stack > * + * { margin-top: 0.75rem; }
+.cx-bankpage .cx-cheque { padding: 0.7rem; }
+.cx-bankpage .cx-card__head { padding-top: 0.75rem; padding-bottom: 0.5rem; }
+.cx-bankpage aside .cx-card__title { font-size: 0.92rem; }
+.cx-bankpage aside .cx-alert { padding: 0.65rem 0.8rem; font-size: 0.82rem; }
+.cx-bankpage .cx-input, .cx-bankpage .cx-select { min-height: 34px; padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.86rem; }
+.cx-bankpage .cx-label { font-size: 0.8rem; }
+.cx-bankpage .cx-field { gap: 0.25rem; }
+.cx-bankpage .cx-btn--primary { min-height: 34px; padding-top: 0.4rem; padding-bottom: 0.4rem; font-size: 0.86rem; }
+@media (max-width: 1180px) { .cx-bankpage { grid-template-columns: minmax(0, 1fr); } }  /* same break as .cx-grid--main */
+/* Saved dependents: a small label / value table each (client feedback, Dec 2026) */
+.cx-deplist { display: grid; gap: 0.65rem; }
+.cx-deptable { border: 1px solid var(--cx-border); border-radius: 10px; overflow: hidden; background: var(--cx-surface, #fff); }
+.cx-deptable.is-editing { border-color: var(--cx-brand); box-shadow: 0 0 0 3px var(--cx-brand-soft, rgba(37, 99, 235, .12)); }
+.cx-deptable__head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.5rem 0.3rem 0.8rem; background: var(--cx-card-2); border-bottom: 1px solid var(--cx-border); }
+.cx-deptable__head strong { font-size: 0.84rem; color: var(--cx-ink-2); }
+.cx-deptable__grid { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); margin: 0; font-size: 0.82rem; }
+.cx-deptable__grid dt, .cx-deptable__grid dd { margin: 0; padding: 0.4rem 0.8rem; border-bottom: 1px dashed var(--cx-border); }
+.cx-deptable__grid dt { color: var(--cx-muted); }
+.cx-deptable__grid dd { color: var(--cx-ink); font-weight: 600; overflow-wrap: anywhere; }
+.cx-deptable__grid dd small { color: var(--cx-muted); font-weight: 400; }
+.cx-deptable__grid > :nth-last-child(-n+2) { border-bottom: 0; }
+.cx-deptable__head strong { white-space: nowrap; }
+@media (max-width: 760px) {
+    .cx-deptable__grid { grid-template-columns: max-content minmax(0, 1fr); }
+    .cx-deptable__grid > :nth-last-child(-n+2) { border-bottom: 0; }
+    .cx-deptable__head .cx-banklist__actions { width: auto; }   /* the bank list's phone rule made it full width */
+}
+.cx-btn--danger-text { color: var(--cx-red, #dc2626); }
+.cx-bankform__foot { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
+@media (max-width: 600px) {
+    .cx-banklist li { flex-wrap: wrap; }
+    .cx-banklist__actions { width: 100%; justify-content: flex-end; }
+}
+/* (i) beside a form label (SSN / ITIN boxes, Dec 2026) */
+.cx-tip--field { margin-left: 0.2rem; vertical-align: -3px; }
+.cx-tip--field .ci { width: 15px; height: 15px; }
+/* in the right-hand column the tip opens to the left, so it stays on screen */
+@media (min-width: 761px) {
+    .cx-form-grid:not(.cx-form-grid--3) > .cx-field:nth-child(2n) .cx-tip--field::after,
+    .cx-form-grid--3 > .cx-field:nth-child(3n) .cx-tip--field::after { left: auto; right: -6px; }
+}
+.cx-span-3 { grid-column: 1 / -1; }  /* a full row in a 3-column form (Dependents → Apply ITIN box, Dec 2026) */

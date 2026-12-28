@@ -1,4 +1,3 @@
-import re
 from datetime import datetime, timezone
 from typing import List, Optional
 from urllib.parse import urlencode
@@ -6,7 +5,6 @@ from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, File, Reque
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.platform.schemas.auth import clean_name
 from app.modules.client.api.dashboard import client_shell_context, resolve_tax_year
 from app.core.config import settings
 from app.core.database import get_db
@@ -21,7 +19,7 @@ from app.modules.client.schemas.tax_filing import TaxFilingCreate
 from app.platform.services import chat_service, email_change, intake, payments, razorpay_api, referrals, stripe_api, tax_summary, fx_rates
 from app.platform.models.auth import AuthAccount
 from app.platform.services.catalog import case_document_types, document_categories, open_tax_years, tax_types
-from app.platform.services.document_review import (FINAL_CATEGORY, FINAL_KINDS, final_documents, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
+from app.platform.services.document_review import (EFILE_CATEGORY, FINAL_CATEGORY, document_rows, REVIEW_CATEGORY, account_names, add_comment, comment_threads, review_documents,
                                                    store_upload)
 from app.platform.services.storage_service import generate_uuid, save_document_file
 
@@ -239,7 +237,7 @@ async def submit_new_filing(
         for upload_file in uploaded_files:
             if hasattr(upload_file, "filename") and upload_file.filename:
                 ext = f".{upload_file.filename.split('.')[-1].lower()}" if "." in upload_file.filename else ""
-                if ext in settings.ALLOWED_EXTENSIONS:
+                if ext in settings.DOCUMENT_EXTENSIONS:
                     group_id = generate_uuid()
                     stored_name, relative_path, mime_type, file_size = save_document_file(
                         file=upload_file,
@@ -322,7 +320,7 @@ async def client_documents_page(
             docs = (
                 db.query(FilingDocument)
                 .filter(FilingDocument.filing_id == filing.id, FilingDocument.is_latest == True,
-                        FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY)))  # on Review Documents / Final Documents
+                        FilingDocument.category.notin_((REVIEW_CATEGORY, FINAL_CATEGORY, EFILE_CATEGORY)))  # each has its own page
                 .order_by(FilingDocument.uploaded_at.desc())
                 .all()
             )
@@ -620,7 +618,7 @@ async def client_save_tax_notes(request: Request, account: ClientAccount, db: Se
     intake.save_section(db, filing, intake.TAX_NOTES, data, account.id, merge=True, submitted=sheet == "expenses")
     if sheet == "expenses":
         # Both sheets done: show the documents their answers ask for
-        return RedirectResponse("/client/documents?saved=notes#checklist", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse("/client/documents?saved=notes", status_code=status.HTTP_303_SEE_OTHER)
     return RedirectResponse("/client/tax-notes?saved=income#expenses", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -628,7 +626,7 @@ def _billing_extra(request: Request, db: Session):
     def billing(client, filing):
         return {**payments.client_billing(db, client.id, filing), "pay_methods": payments.CLIENT_METHODS,
                 "currencies": payments.CURRENCIES, "stripe_on": stripe_api.enabled(),
-                "rzp_on": payments.razorpay_ready(db), "inr_rate": payments.inr_rate(db),
+                "inr_on": settings.PAY_IN_INR_ON, "rzp_on": payments.razorpay_ready(db), "inr_rate": payments.inr_rate(db),
                 "smart_collect_on": razorpay_api.smart_collect_enabled() and payments.inr_rate(db) is not None,
                 "bank_account": payments.bank_account_for(db, client.id) if client else None, "upi_id": settings.PAYMENT_UPI_ID, "upi_payee": settings.PAYMENT_UPI_PAYEE,
                 "bank_lines": [line for line in settings.PAYMENT_BANK_DETAILS.splitlines() if line.strip()],
@@ -695,11 +693,11 @@ def _payment_filing(db: Session, client: Client, account, tax_year: str | None) 
 
 def _back_to_payments(err: str | None, saved: str) -> RedirectResponse:
     query = urlencode({"error": err} if err else {"saved": saved})
-    # Errors go back to the payment form; a saved payment shows in the history on Tax Summary.
-    # Was: f"/client/tax-summary?{query}#{'payment' if err else 'payment-details'}" (before Make Payment had its own page)
+    # Errors go back to the payment form; a saved payment shows in Payment details on Make Payment (client feedback,
+    # Dec 2026: Payment details moved there from Tax Summary). Was: f"/client/tax-summary?{query}#payment-details"
     if err:
         return RedirectResponse(f"/client/make-payment?{query}", status_code=303)
-    return RedirectResponse(f"/client/tax-summary?{query}#payment-details", status_code=303)
+    return RedirectResponse(f"/client/make-payment?{query}#payment-details", status_code=303)
 
 
 def _own_client(db: Session, account) -> Client:
@@ -791,59 +789,92 @@ async def client_open_bank_account(account: ClientAccount, db: Session = Depends
 
 @router.get("/bank-details", response_class=HTMLResponse, name="client_bank_details")
 async def client_bank_details(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
+    """Refund method and up to 3 bank accounts, each with Edit / Delete (client feedback, Dec 2026). Account numbers
+    show in full to the client here (their decision, Dec 2026). ?edit=N opens account N in the form."""
+    edit = request.query_params.get("edit", "")
+    return _render_bank_details(request, account, db, tax_year, edit=int(edit) if edit.isdigit() else None,
+                                saved=request.query_params.get("saved", ""), error=request.query_params.get("error", ""))
+
+
+# The bank form's fields, kept as typed when one of them is wrong
+_BANK_FORM_FIELDS = ("bank_name", "account_type", "routing_number", "account_number", "confirm_account_number", "holder_name")
+
+
+def _render_bank_details(request: Request, account, db: Session, tax_year: str | None, edit: int | None = None,
+                         saved: str = "", error: str = "", typed: dict | None = None, bad_field: str | None = None):
+    """The Bank Details page. `typed`: what the client entered in the account form when it had a mistake; the page
+    shows it again with only `bad_field` emptied, instead of reloading a blank form (client feedback, Dec 2026)."""
     def extra(client, filing):
         row = intake.section(db, filing, intake.BANK)
-        bank = dict((row.data if row else {}) or {})
-        # the full account number never goes back to the browser; the form shows the last 4 digits (C6-01)
-        bank["account_masked"] = intake.masked(bank.pop("account_number", None))
-        return {"bank": bank, "bank_row": row, "bank_saved": request.query_params.get("saved", ""),
-                "bank_error": request.query_params.get("error", "")}
+        data = (row.data if row else {}) or {}
+        accounts = intake.bank_accounts(data)
+        editing = edit if edit is not None and edit < len(accounts) else None
+        form_values = accounts[editing] if editing is not None else None
+        if typed is not None:
+            form_values = dict(typed)
+            cleared = {"account_number": ("account_number", "confirm_account_number")}.get(bad_field, (bad_field,))
+            for key in cleared:
+                form_values[key] = ""
+        return {"bank": {"refund_method": data.get("refund_method", "direct")}, "bank_accounts": accounts,
+                "bank_edit": form_values, "bank_edit_index": editing, "bank_bad_field": bad_field,
+                "max_bank_accounts": intake.MAX_BANK_ACCOUNTS, "bank_row": row,
+                "bank_saved": saved, "bank_error": error}
     return _render_client_section("client/bank_details.html", request, account, db, tax_year, "bank_details", extra=extra)
 
 
+def _bank_back(err: str | None = None, saved: str = "", edit: int | None = None) -> RedirectResponse:
+    query = {"error": err} if err else {"saved": saved}
+    if err and edit is not None:
+        query["edit"] = edit
+    return RedirectResponse(f"/client/bank-details?{urlencode(query)}", status_code=status.HTTP_303_SEE_OTHER)
+
+
 @router.post("/bank-details", name="client_save_bank_details")
-async def client_save_bank_details(account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None),
-                                   refund_method: str = Form("direct"), bank_name: str = Form(""), account_type: str = Form(""),
-                                   routing_number: str = Form(""), account_number: str = Form(""),
-                                   confirm_account_number: str = Form(""), holder_name: str = Form("")):
-    """Save the refund bank details for the selected year. The first save creates the year's case.
-    A blank account number keeps the saved one (the form only shows its last 4 digits)."""
-    method = "check" if refund_method == "check" else "direct"
-    data = {"refund_method": method}
+async def client_save_bank_details(request: Request, account: ClientAccount, db: Session = Depends(get_db),
+                                   tax_year: str | None = Cookie(None)):
+    """action=method: direct deposit or paper check. action=save: add an account, or change account `index`.
+    action=delete: remove account `index`. The first save creates the year's case."""
+    form = await request.form()
+    action = str(form.get("action") or "save")
     client = _own_client(db, account)
-    if method == "direct":
-        routing, number = re.sub(r"\D", "", routing_number), re.sub(r"\D", "", account_number)
-        confirm = re.sub(r"\D", "", confirm_account_number)
-        saved_row = intake.section(db, intake.filing_for(db, client, resolve_tax_year(db, tax_year)), intake.BANK)
-        saved_number = ((saved_row.data or {}).get("account_number") if saved_row else None) or ""
-        if not number and not account_number.strip() and saved_number:
-            number = confirm = saved_number  # kept as saved
-        err = None
-        if not bank_name.strip() or account_type not in ("checking", "savings") or not holder_name.strip():
-            err = "Fill in the bank name, account type and account holder name."
-        elif len(routing) != 9:
-            err = "The routing number (electronic) must be 9 digits."
-        elif (3 * sum(int(routing[i]) for i in (0, 3, 6)) + 7 * sum(int(routing[i]) for i in (1, 4, 7))
-              + sum(int(routing[i]) for i in (2, 5, 8))) % 10:  # ABA check digit (FIX-21)
-            err = "That routing number isn't valid. Check it on a cheque or your bank's website."
-        elif not 4 <= len(number) <= 17:
-            err = "The account number must be 4 to 17 digits."
-        elif confirm != number:
-            err = "The account numbers don't match. Type the same account number in both boxes."
-        else:
-            try:  # account holder: the sign-up name rule, 100 characters at most (FIX-17)
-                clean_name(holder_name, "Account holder name", required=True)
-                if len(" ".join(holder_name.split())) > 100:
-                    err = "The account holder name can be at most 100 characters."
-            except ValueError as e:
-                err = str(e)
-        if err:
-            return RedirectResponse(f"/client/bank-details?{urlencode({'error': err})}", status_code=status.HTTP_303_SEE_OTHER)
-        data.update(bank_name=bank_name.strip()[:120], account_type=account_type, routing_number=routing, account_number=number,
-                    holder_name=holder_name.strip()[:120])
     filing = intake.ensure_filing(db, client, db.get(AuthAccount, account.id), resolve_tax_year(db, tax_year))
-    intake.save_section(db, filing, intake.BANK, data, account.id, submitted=True)
-    return RedirectResponse(f"/client/bank-details?{urlencode({'saved': 'Bank details saved.'})}", status_code=status.HTTP_303_SEE_OTHER)
+    row = intake.section(db, filing, intake.BANK)
+    data = (row.data if row else {}) or {}
+    method = data.get("refund_method", "direct")
+    accounts = intake.bank_accounts(data)
+    index_text = str(form.get("index") or "")
+    index = int(index_text) if index_text.isdigit() and int(index_text) < len(accounts) else None
+
+    if action == "method":
+        method = "check" if form.get("refund_method") == "check" else "direct"
+        saved = "Refund method saved."
+    elif action == "delete":
+        if index is None:
+            return _bank_back("That bank account was already deleted.")
+        accounts.pop(index)
+        saved = "Bank account deleted."
+    else:
+        if index_text and index is None:
+            return _bank_back("That bank account was deleted. Add it again if you need it.")
+        if index is None and len(accounts) >= intake.MAX_BANK_ACCOUNTS:
+            return _bank_back(f"You can save up to {intake.MAX_BANK_ACCOUNTS} bank accounts. Delete one to add another.")
+        typed = {key: str(form.get(key) or "")[:200] for key in _BANK_FORM_FIELDS}
+        typed["declare"] = form.get("declare") is not None
+        acct, err, bad_field = intake.bank_account_from_form(form)
+        if not err and form.get("declare") is None:
+            err, bad_field = "Tick the declaration that the bank details are true and correct.", "declare"
+        if err:
+            # Show the form again as typed, with only the wrong field emptied (was: a redirect to a blank form)
+            return _render_bank_details(request, account, db, tax_year, edit=index, error=err, typed=typed, bad_field=bad_field)
+        if index is None:
+            accounts.append(acct)
+            saved = "Bank account added."
+        else:
+            accounts[index] = acct
+            saved = "Bank account updated."
+        method = "direct"
+    intake.save_section(db, filing, intake.BANK, {"refund_method": method, "accounts": accounts}, account.id, submitted=True)
+    return _bank_back(saved=saved)
 
 
 @router.get("/review-documents", response_class=HTMLResponse, name="client_review_documents")
@@ -910,28 +941,48 @@ def _year_case(db: Session, account, tax_year: str | None) -> TaxFiling:
 @router.get("/efile-authorization", response_class=HTMLResponse, name="client_efile_authorization")
 async def client_efile_authorization(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
     def extra(client, filing):
-        return {"efile_row": intake.section(db, filing, intake.EFILE), **_feedback(request)}
+        return {"efile_row": intake.section(db, filing, intake.EFILE), **_feedback(request),
+                "efile_docs": document_rows(db, filing.id if filing else None, EFILE_CATEGORY)}
     return _render_client_section("client/efile_authorization.html", request, account, db, tax_year, "efile_authorization", extra=extra)
 
 
 @router.post("/efile-authorization", name="client_save_efile_authorization")
 async def client_save_efile_authorization(request: Request, account: ClientAccount, db: Session = Depends(get_db),
                                           tax_year: str | None = Cookie(None)):
-    """Form 8879: the client's self-select PIN(s) and consent, so the tax team can e-file the return."""
+    """Form 8879: the client's self-select PIN(s), IP PINs and consent, so the tax team can e-file the return. With a
+    file, the signed copy of what the tax team sent is saved too, with the client's comment (client feedback, Dec 2026)."""
     form = await request.form()
     data, err = intake.efile_from_form(form)
     if err:
         return _redirect("/client/efile-authorization", err, "")
     data["ip_address"] = request.client.host if request.client else ""
-    intake.save_section(db, _year_case(db, account, tax_year), intake.EFILE, data, account.id, submitted=True)
+    filing = _year_case(db, account, tax_year)
+    upload = form.get("efile_file")
+    comment = str(form.get("efile_comment") or "").strip()[:2000]
+    if getattr(upload, "filename", ""):
+        try:
+            doc = store_upload(db, client=_own_client(db, account), filing=filing, file=upload, category=EFILE_CATEGORY,
+                               document_name=None, document_group_id=None, uploaded_by_type="client", uploaded_by_id=account.id)
+        except HTTPException as e:  # wrong type, too big, empty
+            if e.status_code >= 500:
+                raise
+            db.rollback()
+            return _redirect("/client/efile-authorization", str(e.detail), "")
+        doc.status = "accepted"
+        db.flush()
+        if comment:
+            add_comment(db, document=doc, kind="note", body=comment, author_type="client", author_account_id=account.id)
+    elif comment:
+        data["comment"] = comment  # no file: the comment goes with the authorization
+    intake.save_section(db, filing, intake.EFILE, data, account.id, submitted=True)
     return _redirect("/client/efile-authorization", None, "Thank you. Your e-file authorization was sent to your tax team.")
 
 
 @router.get("/final-documents", response_class=HTMLResponse, name="client_final_documents")
 async def client_final_documents(request: Request, account: ClientAccount, db: Session = Depends(get_db), tax_year: str | None = Cookie(None)):
-    def extra(client, filing):  # what the tax team uploaded (WF-11); was a fixed "Not available yet" list
-        docs = final_documents(db, filing.id) if filing else []
-        return {"final_docs": {d.document_name: d for d in docs}, "final_kinds": FINAL_KINDS}
+    def extra(client, filing):  # only what the tax team uploaded, as a table (client feedback, Dec 2026)
+        # Was: every kind in FINAL_KINDS listed, "Not available yet" until uploaded (WF-11)
+        return {"final_rows": document_rows(db, filing.id if filing else None, FINAL_CATEGORY)}
     return _render_client_section("client/final_documents.html", request, account, db, tax_year, "final_documents", extra=extra)
 
 

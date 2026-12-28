@@ -73,8 +73,9 @@
                         {% if page_section %}{{ ci("chevron-right", "ci ci--xs") }}<span>{{ page_section }}</span>{% endif %}
                         {{ ci("chevron-right", "ci ci--xs") }}<span aria-current="page">{{ page_title }}</span>
                     </nav>
-                    <h1 class="cx-pagehead__title">{{ (page_heading or page_title) | two_tone }}</h1>
-                    {% if page_subtitle %}<p class="cx-pagehead__sub">{{ page_subtitle }}</p>{% endif %}
+                    {#- hide_page_heading: the page's own card title is its heading (Make Payment); the h1 stays for screen readers -#}
+                    <h1 class="cx-pagehead__title{{ ' sr-only' if hide_page_heading }}">{{ (page_heading or page_title) | two_tone }}</h1>
+                    {% if page_subtitle and not hide_page_heading %}<p class="cx-pagehead__sub">{{ page_subtitle }}</p>{% endif %}
                 </div>
                 <div class="cx-pagehead__actions">{% block page_actions %}{% endblock %}</div>
             </div>
