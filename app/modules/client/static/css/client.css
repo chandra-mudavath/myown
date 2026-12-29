@@ -5,7 +5,7 @@
 ════════════════════════════════════════ */
 
 :root {
-    --cx-sidebar-w: 232px;  /* was 264px; a little smaller (client feedback, Dec 2026) */
+    --cx-sidebar-w: 264px;  /* back to 264px (user, Dec 29 2026); was 232px for a day (client feedback, Dec 28) */
     --cx-topbar-h: 64px;
     --cx-radius: 14px;
     --cx-radius-sm: 10px;
@@ -452,7 +452,7 @@ body.cx-body::before { display: none; } /* legacy dotted overlay from profile.cs
 
 /* ── Layout helpers ───────────────────── */
 .cx-stack > * + * { margin-top: 1.25rem; }
-.cx-grid { display: grid; gap: 1.25rem; }
+.cx-grid { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }  /* a wide table scrolls inside its card, not the whole page */
 .cx-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cx-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cx-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1429,7 +1429,9 @@ html[data-theme="dark"] body.cx-body {
 html[data-theme="dark"] .cx-body .cx-topbar { background: rgba(7, 13, 26, 0.85); border-bottom-color: var(--cx-border); }
 .cx-body .cx-topbar__menu { display: none; }
 .cx-body .cx-topbar__year { border-radius: 6px; }
-.cx-body .cx-content { max-width: 1480px; padding-top: 1.25rem; }
+/* Content fills the space beside the sidebar on every screen, starting right next to it like the top bar
+   (client feedback, Dec 28 2026). Was max-width: 1480px, centred: big monitors got an empty gap on the left. */
+.cx-body .cx-content { max-width: none; margin: 0; padding-top: 1.25rem; }
 .cx-body .cx-pagehead { margin-bottom: 1rem; }
 .cx-body .cx-pagehead__title { font-size: 1.4rem; }
 .cx-body .cx-stack > * + * { margin-top: 1rem; }
@@ -1885,5 +1887,12 @@ html[data-theme="dark"] .cx-card-note, html[data-theme="dark"] .cx-legend .cx-ca
 @media (min-width: 761px) {
     .cx-form-grid:not(.cx-form-grid--3) > .cx-field:nth-child(2n) .cx-tip--field::after,
     .cx-form-grid--3 > .cx-field:nth-child(3n) .cx-tip--field::after { left: auto; right: -6px; }
+}
+/* Phones: the tip opens under the label from the field's left edge, so it never runs off the screen
+   (the hidden tip near the right edge made the whole FBAR page scroll sideways, Dec 2026) */
+@media (max-width: 760px) {
+    .cx-field:has(> .cx-label .cx-tip--field) { position: relative; }
+    .cx-tip--field { position: static; }
+    .cx-tip--field::after { top: 1.5rem; left: 0; right: auto; max-width: 100%; }
 }
 .cx-span-3 { grid-column: 1 / -1; }  /* a full row in a 3-column form (Dependents → Apply ITIN box, Dec 2026) */

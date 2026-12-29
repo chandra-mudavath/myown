@@ -77,8 +77,8 @@ def disclaimer(request: Request):
 # US details are the ones in the footer (partials/landing_footer.html); keep the two in step.
 BRANCHES = [
     {"key": "us", "flag": "us", "name": "United States", "tag": "Corporate Office", "currency": "USD",
-     # Only the number "324" is shown of the street line "324 Aspen Way" (user, Dec 28 2026).
-     "address": ["324, Lavon, Texas 75166", "USA"],
+     # Street line shown as "Aspen Way" without the number 324 (user, Dec 28 2026).
+     "address": ["Aspen Way, Lavon, Texas 75166", "USA"],
      "phone": "+1 (945) 378-5068", "email": "info@covrenttax.com", "hours": "Mon–Fri, 9 AM – 6 PM EST",
      "map_query": "324 Aspen Way, Lavon, TX 75166"},
     # India office address (client, Nov 2026); India phone and IST hours (user, Dec 28 2026).
