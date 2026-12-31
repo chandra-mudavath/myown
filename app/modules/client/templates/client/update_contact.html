@@ -6,14 +6,16 @@
 {% set page_subtitle = "Keep your contact details current for filing updates and security alerts." %}
 
 {% block page %}
+{#- Both forms: fields grey until Edit (client feedback, Dec 2026) -#}
 <div class="cx-grid cx-grid--2">
     <section class="cx-card" aria-labelledby="phone-title">
-        <form data-cx-api="/client/api/contact" data-cx-method="PUT">
+        <form data-cx-api="/client/api/contact" data-cx-method="PUT" data-cx-lock>
             <div class="cx-card__head">
                 <div>
                     <h2 class="cx-card__title" id="phone-title">{{ ci("phone") }} Mobile <span class="cx-accent">number</span></h2>
                     <p class="cx-card__sub">Used for SMS updates about your return.</p>
                 </div>
+                <button class="cx-btn cx-btn--primary cx-btn--sm" type="button" data-cx-lock-edit>{{ ci("edit", "ci ci--sm") }} Edit</button>
             </div>
             <div class="cx-card__body">
                 <div class="cx-field">
@@ -21,20 +23,24 @@
                     <input class="cx-input" type="tel" id="mobile_phone" name="phone" required minlength="7" maxlength="25" value="{{ (client.phone or '') if client else '' }}" placeholder="+1 555 000 0000" />
                 </div>
             </div>
-            <div class="cx-card__foot">
+            <div class="cx-card__foot" data-cx-lock-bar>
+                <button type="button" class="cx-btn cx-btn--ghost" data-cx-lock-cancel>Cancel</button>
                 <button type="submit" class="cx-btn cx-btn--primary">Save number</button>
             </div>
         </form>
     </section>
 
     <section class="cx-card" aria-labelledby="email-title">
-        <form data-cx-api="/client/api/email-request" data-cx-method="POST">
+        <form data-cx-api="/client/api/email-request" data-cx-method="POST" data-cx-lock>
             <div class="cx-card__head">
                 <div>
                     <h2 class="cx-card__title" id="email-title">{{ ci("mail") }} Email <span class="cx-accent">address</span></h2>
                     <p class="cx-card__sub">Current: <strong>{{ account_email }}</strong></p>
                 </div>
-                <span class="cx-badge cx-badge--complete">Verified</span>
+                <div style="display:flex;align-items:center;gap:.5rem;">
+                    <span class="cx-badge cx-badge--complete">Verified</span>
+                    <button class="cx-btn cx-btn--primary cx-btn--sm" type="button" data-cx-lock-edit>{{ ci("edit", "ci ci--sm") }} Edit</button>
+                </div>
             </div>
             <div class="cx-card__body">
                 {% set er = email_request if email_request is defined else none %}
@@ -52,7 +58,8 @@
                     <span class="cx-hint">An admin approves the change. After that you sign in with the new email; your password stays the same.</span>
                 </div>
             </div>
-            <div class="cx-card__foot">
+            <div class="cx-card__foot" data-cx-lock-bar>
+                <button type="button" class="cx-btn cx-btn--ghost" data-cx-lock-cancel>Cancel</button>
                 <button type="submit" class="cx-btn cx-btn--primary">Request change</button>
             </div>
         </form>
@@ -96,6 +103,7 @@
                     throw new Error(msg || "Could not save. Please try again.");
                 }
                 window.cxToast(data.message || "Saved.");
+                if (form.hasAttribute("data-cx-lock") && form.dataset.cxMethod !== "POST") window.cxLock(form, true, true);  // back to view
                 if (form.dataset.cxMethod === "POST") { form.reset(); setTimeout(() => window.location.reload(), 1500); }
             } catch (err) {
                 window.cxToast(err.message, true);

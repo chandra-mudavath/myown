@@ -77,7 +77,13 @@
                 {% endif %}
 
                 {% if editing or bank_accounts | length < max_bank_accounts %}
-                <form method="post" action="/client/bank-details" id="bank-form" class="cx-bankform">
+                {#- No account yet: the fields show straight away. From the 2nd account on they show only after
+                    "Add bank account" is clicked (client feedback, Dec 2026). -#}
+                {% set bank_form_open = editing or bank_error or not bank_accounts %}
+                {% if not bank_form_open %}
+                <div style="margin-top:.85rem;"><button class="cx-btn cx-btn--primary cx-btn--sm" type="button" data-cx-open="bank-form">{{ ci("plus", "ci ci--sm") }} Add bank account</button></div>
+                {% endif %}
+                <form method="post" action="/client/bank-details" id="bank-form" class="cx-bankform"{% if not bank_form_open %} hidden{% endif %}>
                     <input type="hidden" name="action" value="save" />
                     {% if editing %}<input type="hidden" name="index" value="{{ bank_edit_index }}" />{% endif %}
                     <h3 class="cx-legend">{{ "Edit bank account" if editing else "Add a bank account" }}</h3>
@@ -124,7 +130,8 @@
                         <span>I declare that the bank details provided here are true and correct.</span>
                     </label>
                     <div class="cx-bankform__foot">
-                        {% if editing %}<a class="cx-btn cx-btn--ghost" href="/client/bank-details">Cancel</a>{% endif %}
+                        {% if editing %}<a class="cx-btn cx-btn--ghost" href="/client/bank-details">Cancel</a>
+                        {% elif bank_accounts %}<button class="cx-btn cx-btn--ghost" type="button" data-cx-close="bank-form">Cancel</button>{% endif %}
                         <button class="cx-btn cx-btn--primary" type="submit">{{ ci("check" if editing else "plus", "ci ci--sm") }} {{ "Save changes" if editing else "Add bank account" }}</button>
                     </div>
                 </form>

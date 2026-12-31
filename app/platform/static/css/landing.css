@@ -3164,3 +3164,20 @@ html[data-theme=dark] .landing-page > header .services-nav-dropdown a:focus-visi
 .landing-page .contact-panel form .grid > *,
 .landing-page .contact-panel .phone-fields > * { min-width: 0; }
 .landing-page .contact-panel .phone-fields input { min-width: 0; width: 100%; }
+
+/* ── 1920 monitors (Dec 30 2026): from 1536px wide the content column is wider (1440px instead of 1120px),
+   so a 1920 screen has smaller empty sides. Text size is unchanged; laptops and phones are unchanged. */
+@media (min-width: 1536px) {
+    .landing-page .container.xl\:max-w-6xl { max-width: 90rem; }
+    .landing-page .footer-main, .landing-page .footer-bottom { max-width: 90rem; }
+    .contact-page .contact-branches, .contact-page .contact-help { max-width: 72rem; }  /* office cards: was 52rem */
+}
+
+/* ── Big monitors (Dec 30 2026): above 1920px the whole public page grows in proportion, so a 2560 or 4K
+   screen shows the same layout as 1920, just bigger, instead of a small 1120px column with empty sides.
+   Laptops and phones are unchanged. --site-zoom also undoes the zoom for vw-sized text (footer wordmark). */
+@media (min-width: 2240px) { body.landing-page { --site-zoom: 1.17; zoom: 1.17; } }
+@media (min-width: 2560px) { body.landing-page { --site-zoom: 1.33; zoom: 1.33; } }
+@media (min-width: 3200px) { body.landing-page { --site-zoom: 1.67; zoom: 1.67; } }
+@media (min-width: 3840px) { body.landing-page { --site-zoom: 2; zoom: 2; } }
+@media (min-width: 2240px) { .landing-page .footer-wordmark { font-size: calc(17.5vw / var(--site-zoom)); } }

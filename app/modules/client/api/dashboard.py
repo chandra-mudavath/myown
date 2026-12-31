@@ -20,6 +20,16 @@ from app.platform.services.catalog import case_stages, default_tax_year, open_ta
 router = APIRouter(prefix="/client", tags=["client-dashboard"])
 
 TAX_YEAR_COOKIE = "tax_year"
+# Years the client has opened from Choose a Tax Year (client feedback, Dec 2026): a card shows only for those.
+# Kept in the browser as "<account id>|2026,2025" so another sign-in on it doesn't see them.
+YEARS_SEEN_COOKIE = "years_seen"
+
+
+def _years_seen(raw: str | None, account_id) -> set[int]:
+    owner, _, years = (raw or "").partition("|")
+    if owner != str(account_id):
+        return set()
+    return {int(y) for y in years.split(",") if y.isdigit()}
 def _available_tax_years(db: Session) -> list[int]:
     """Open years from the tax_years table, newest first (admins add a row to open a new year)."""
     return open_tax_years(db) or [datetime.now(timezone.utc).year]
@@ -177,6 +187,7 @@ def select_year_page(
     request: Request,
     account: ClientAccount,
     db: Session = Depends(get_db),
+    years_seen: str | None = Cookie(None),
 ):
     client = db.query(Client).filter(Client.account_id == account.id).first()
     current_year = datetime.now(timezone.utc).year
@@ -215,9 +226,9 @@ def select_year_page(
             latest[f.tax_year] = f  # oldest → newest, so the last one wins
     client_status = dict(db.query(CaseStage.code, CaseStage.client_status).all())
     year_cards = []
-    # Cards: the current (default) year plus every year the client has filed; any other open year is
-    # picked from the dropdown.
-    for year in sorted({default} | set(latest), reverse=True):
+    # Cards: only the years the client opened with Continue (client feedback, Dec 31 2026; filed years and the
+    # current year used to get a card on their own). The dropdown starts on the current year.
+    for year in sorted(_years_seen(years_seen, account.id), reverse=True):
         f = latest.get(year)
         if f:
             label = client_status.get(f.status, f.status.replace("_", " ").title())
@@ -249,6 +260,7 @@ def select_year_submit(
     tax_year: int = Form(...),
     next: str | None = Form(None),
     db: Session = Depends(get_db),
+    years_seen: str | None = Cookie(None),
 ):
     client = db.query(Client).filter(Client.account_id == account.id).first()
     filed_years = set()
@@ -268,6 +280,9 @@ def select_year_submit(
     target = next if next and next.startswith("/client/") and not next.startswith("//") else str(request.url_for("client_dashboard"))
     resp = RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
     resp.set_cookie(TAX_YEAR_COOKIE, str(tax_year), max_age=180 * 86400, httponly=True, samesite="lax", secure=settings.is_production)
+    seen = sorted(_years_seen(years_seen, account.id) | {tax_year}, reverse=True)[:30]
+    resp.set_cookie(YEARS_SEEN_COOKIE, f"{account.id}|{','.join(map(str, seen))}", max_age=3 * 365 * 86400,
+                    httponly=True, samesite="lax", secure=settings.is_production)
     return resp
 
 

@@ -241,3 +241,11 @@ def test_staff_views_of_case_details_are_logged(forms_env):
     row = db.query(AuditLog).filter(AuditLog.action == "case_details_viewed").one()
     assert row.entity_id == case_id and row.ip_address
     db.close()
+
+
+def test_client_sign_in_always_opens_choose_a_tax_year(env):
+    """Client feedback (Dec 31 2026): even from a "Sign in again" screen, clients start on Choose a Tax Year."""
+    c = TestClient(app)
+    c.get("/auth/login?next=/client/documents")
+    r = c.post("/auth/login", data={"username": "client@x.test", "password": PASSWORD}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/client/years")

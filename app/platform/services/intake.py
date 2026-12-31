@@ -644,11 +644,12 @@ _IP_PIN = _re.compile(r"^\d{6}$")
 
 
 def efile_from_form(form) -> tuple[dict, str | None]:
-    """Form 8879: self-select PIN(s), the optional IRS Identity Protection PINs (6 digits; the spouse's if filing
+    """Form 8879: the optional self-select PIN(s) (no longer asked on the page, Dec 2026), the optional IRS Identity Protection PINs (6 digits; the spouse's if filing
     jointly, client feedback Dec 2026) and the consent."""
     pin, spouse = _clean(form, "taxpayer_pin", 5), _clean(form, "spouse_pin", 5)
     ip_pin, spouse_ip = _clean(form, "taxpayer_ip_pin", 6), _clean(form, "spouse_ip_pin", 6)
-    if not _PIN.match(pin) or (spouse and not _PIN.match(spouse)):
+    # The PIN boxes were taken off the page (client feedback, Dec 2026): a PIN is checked only if one is sent
+    if (pin and not _PIN.match(pin)) or (spouse and not _PIN.match(spouse)):
         return {}, "Each PIN must be 5 digits and not all zeros."
     if (ip_pin and not _IP_PIN.match(ip_pin)) or (spouse_ip and not _IP_PIN.match(spouse_ip)):
         return {}, "An IP PIN is the 6-digit number the IRS sent you. Leave it blank if you don't have one."

@@ -39,7 +39,7 @@
     <div data-cx-tabs data-cx-hash>
         <div class="cx-tabs__list" role="tablist" aria-label="Personal info sections">
             <button class="cx-tab" role="tab" aria-selected="true" aria-controls="taxpayer">{{ ci("user") }} Taxpayer details</button>
-            <button class="cx-tab" role="tab" aria-controls="address">{{ ci("dashboard") }} Address &amp; contact</button>
+            <button class="cx-tab" role="tab" aria-controls="address">{{ ci("dashboard") }} Address</button>{#- was "Address & contact" -#}
             {#- The Contact tab was merged into this one (client feedback, Dec 2026) -#}
             <button class="cx-tab" role="tab" aria-controls="return-type">{{ ci("globe") }} Type of return</button>
             {#- Marital status tab removed: filing status + spouse details are on Taxpayer details (client feedback, Dec 2026) -#}
@@ -113,7 +113,7 @@
                         <div class="cx-field">
                             <label class="cx-label" for="pf-email">Login email</label>
                             <input class="cx-input" id="pf-email" value="{{ profile.email }}" readonly />
-                            <span class="cx-hint">Change it from the Address &amp; contact tab.</span>
+                            <span class="cx-hint">Change it from the Email &amp; Mobile page.</span>
                         </div>
                     </div>
 
@@ -252,7 +252,9 @@
                 </div>
             </form>
 
-            {# ── Contact ── #}
+            {#- Contact information and "Request an email change": removed from Personal Info (client feedback, Dec 2026);
+                both are on the Email & Mobile page. Was:
+            { # ── Contact ── # }
             <form class="profile-section cx-merged-part" id="contact" data-form="contact" data-endpoint="/client/api/contact">
                 <div class="cx-card__head">
                     <div>
@@ -289,6 +291,7 @@
                     </div>
                 </form>
             </div>
+            -#}
         </section>
 
         {# ── Type of return: saved per tax year (was UI only) ── #}
@@ -409,6 +412,9 @@
                     <h2 class="cx-card__title" id="dep-title">{{ ci("users") }} Dependent <span class="cx-accent">details</span></h2>
                     <p class="cx-card__sub">Children or relatives you support who may qualify for credits.</p>
                 </div>
+                {#- The fields show only after "Add dependent" is clicked (client feedback, Dec 2026) -#}
+                {% set dep_form_open = dep_edit_index is not none or (form_for == "dependents" and form_error) %}
+                <button class="cx-btn cx-btn--primary cx-btn--sm" type="button" data-cx-open="dep-add-form"{% if dep_form_open %} hidden{% endif %}>{{ ci("plus", "ci ci--sm") }} Add dependent</button>
             </div>
             {#- Saved dependents with Edit / Delete; SSN / ITIN in full for the client (client feedback, Dec 2026) -#}
             {% set dep_editing = dep_edit_index is not none %}
@@ -448,7 +454,7 @@
                 </div>
             </div>
             {% endif %}
-            <form method="post" action="/client/profile/dependents" id="dep-add-form">{# was data-cx-demo (nothing saved) #}
+            <form method="post" action="/client/profile/dependents" id="dep-add-form"{% if not dep_form_open %} hidden{% endif %}>{# was data-cx-demo (nothing saved) #}
                 {% if dep_editing %}<input type="hidden" name="index" value="{{ dep_edit_index }}" />{% endif %}
                 <div class="cx-card__body">
                     {% if form_for == "dependents" and form_error %}<div class="cx-alert cx-alert--error" role="alert" style="margin-bottom:1rem;">{{ ci("alert") }}<p>{{ form_error }}</p></div>{% endif %}
@@ -532,7 +538,8 @@
                 <div class="cx-card__foot">
                     {% if dep_editing %}<a class="cx-btn cx-btn--ghost" href="/client/profile#dependents">Cancel</a>
                     <button class="cx-btn cx-btn--primary" type="submit">{{ ci("check", "ci ci--sm") }} Save changes</button>
-                    {% else %}<button class="cx-btn cx-btn--soft" type="submit">{{ ci("plus") }} Add dependent</button>{% endif %}
+                    {% else %}<button class="cx-btn cx-btn--ghost" type="button" data-cx-close="dep-add-form">Cancel</button>
+                    <button class="cx-btn cx-btn--primary" type="submit">{{ ci("plus") }} Add dependent</button>{% endif %}
                 </div>
             </form>
             {#- Save button (client feedback, Nov 2026): confirms the list, also when there are no dependents -#}

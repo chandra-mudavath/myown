@@ -209,13 +209,72 @@
             const outerHidden = el.parentElement?.closest("[data-cx-show-when]")?.hidden;
             const match = !outerHidden && (field ? values.split("|").includes(field.value) : false);
             el.hidden = !match;
-            el.querySelectorAll("input, select, textarea").forEach((f) => { f.disabled = !match; });
+            // A form locked for viewing (data-cx-lock below) keeps its fields grey until Edit
+            const locked = !!el.closest("form[data-cx-locked]");
+            el.querySelectorAll("input, select, textarea").forEach((f) => { f.disabled = !match || locked; });
         });
     }
     if (conditionals.length) {
         document.addEventListener("change", refreshConditionals);
+    }
+
+    // ── View first, Edit to change (FBAR, Email & Mobile; client feedback, Dec 2026) ──
+    // form[data-cx-lock]: fields grey (disabled) until [data-cx-lock-edit] is clicked. [data-cx-lock-bar] (Save /
+    // Cancel) shows only while editing, [data-cx-lock-idle] only while viewing. [data-cx-lock-cancel] puts the saved
+    // values back. data-cx-lock="open" starts in edit mode (e.g. the page came back with a mistake to fix).
+    function setLock(form, locked) {
+        if (locked) form.setAttribute("data-cx-locked", "");
+        else form.removeAttribute("data-cx-locked");
+        form.querySelectorAll("input:not([type=hidden]), select, textarea, button[data-cx-reveal]").forEach((f) => { f.disabled = locked; });
+        form.querySelectorAll("[data-cx-lock-edit], [data-cx-lock-idle]").forEach((el) => { el.hidden = !locked; });
+        form.querySelectorAll("[data-cx-lock-bar]").forEach((el) => { el.hidden = locked; });
         refreshConditionals();
     }
+    window.cxLock = (form, locked, keepValues) => {
+        if (keepValues) {  // after a save: what is in the boxes now is the saved value
+            form.querySelectorAll("input, textarea").forEach((f) => { f.defaultValue = f.value; f.defaultChecked = f.checked; });
+            form.querySelectorAll("select option").forEach((o) => { o.defaultSelected = o.selected; });
+        }
+        setLock(form, locked);
+    };
+    document.querySelectorAll("form[data-cx-lock]").forEach((form) => {
+        setLock(form, form.getAttribute("data-cx-lock") !== "open");
+        form.addEventListener("click", (e) => {
+            if (e.target.closest("[data-cx-lock-edit]")) {
+                setLock(form, false);
+                const first = form.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+                if (first) first.focus();
+            } else if (e.target.closest("[data-cx-lock-cancel]")) {
+                form.reset();
+                setLock(form, true);
+            }
+        });
+    });
+    if (conditionals.length) refreshConditionals();
+
+    // ── Form opens on click (Add dependent, Add bank account, Refer; client feedback, Dec 2026) ──
+    // [data-cx-open="id"] shows the hidden #id and hides itself; [data-cx-close="id"] hides it again and empties it.
+    document.addEventListener("click", (e) => {
+        const open = e.target.closest("[data-cx-open]");
+        const close = e.target.closest("[data-cx-close]");
+        if (open) {
+            const box = document.getElementById(open.getAttribute("data-cx-open"));
+            if (!box) return;
+            box.hidden = false;
+            document.querySelectorAll(`[data-cx-open="${box.id}"]`).forEach((b) => { b.hidden = true; });
+            refreshConditionals();
+            box.scrollIntoView({ behavior: "smooth", block: "start" });
+            const first = box.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+            if (first) first.focus({ preventScroll: true });
+        } else if (close) {
+            const box = document.getElementById(close.getAttribute("data-cx-close"));
+            if (!box) return;
+            box.querySelectorAll("form").forEach((f) => f.reset());
+            if (box.tagName === "FORM") box.reset();
+            box.hidden = true;
+            document.querySelectorAll(`[data-cx-open="${box.id}"]`).forEach((b) => { b.hidden = false; });
+        }
+    });
 
     // ── Repeatable rows ────────────────────────────────
     // [data-cx-add-row] copies the first row of the nearby [data-cx-rows] (emptied); [data-cx-remove-row]

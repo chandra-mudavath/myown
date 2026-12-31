@@ -55,13 +55,16 @@ def test_efile_documents_signed_copy_and_ip_pins(env):
     page = client.get("/client/efile-authorization").text
     assert "<th>S.No</th><th>Document Name</th><th>Uploaded Date</th><th>Comments</th><th>Action</th>" in page
     assert "Form 8879 (2025)" in page and "Please sign page 2." in page and "Uploaded by" not in page
-    assert "Enter your IP PIN (if any)." in page and 'name="taxpayer_ip_pin"' in page and 'name="spouse_ip_pin"' in page
+    assert 'name="taxpayer_ip_pin"' in page and 'name="spouse_ip_pin"' in page
+    # No self-select PIN boxes and no "Electronic signature" heading (client feedback, Dec 2026); documents below the form
+    assert 'name="taxpayer_pin"' not in page and 'name="spouse_pin"' not in page and "Electronic <span" not in page
+    assert page.index('name="consent_efile"') < page.index('id="edocs-title"')
     # a bad IP PIN is refused
     bad = client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "taxpayer_ip_pin": "12",
                                                          "consent_efile": "on"}, follow_redirects=False)
     assert "IP+PIN" in bad.headers["location"]
     r = client.post("/client/efile-authorization", files={"efile_file": ("signed.pdf", b"%PDF-1.4 signed", "application/pdf")},
-                    data={"taxpayer_pin": "12345", "taxpayer_ip_pin": "123456", "spouse_ip_pin": "654321",
+                    data={"taxpayer_ip_pin": "123456", "spouse_ip_pin": "654321",  # no PIN any more (Dec 2026)
                           "efile_comment": "Signed and attached.", "consent_efile": "on"}, follow_redirects=False)
     assert "saved=" in r.headers["location"]
     row, _ = _section(env, intake.EFILE)

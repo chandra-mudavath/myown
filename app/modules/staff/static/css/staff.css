@@ -76,11 +76,13 @@ html[data-theme="dark"] .staff-sidebar .sidebar-nav-item.is-parent-active { colo
 .staff-page .sidebar-overlay { top: 0; z-index: 34; }
 .notification-badge { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; color: #fff; background: var(--coral); font-size: 0.64rem; font-weight: 700; }
 .staff-avatar { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #fff; background: var(--brand-dark); font: 700 0.78rem "Space Grotesk", sans-serif; }
-.staff-content { width: min(1480px, calc(100% - 48px)); margin: 0 auto; padding: 28px 0 64px; }
+/* Content fills the space beside the sidebar on every screen, starting right next to it (Dec 31 2026; was
+   width: min(1480px, calc(100% - 48px)) centred, which left an empty gap on the left on big monitors) */
+.staff-content { width: calc(100% - 48px); margin: 0 24px; padding: 28px 0 64px; }
 .eyebrow { margin: 0 0 8px; color: var(--brand); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
 .staff-panel { margin-top: 26px; padding: 26px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 8px 20px rgba(23, 50, 77, 0.05); }
 @media (min-width: 768px) { body.sidebar-open .staff-main { margin-left: var(--staff-side-w); } }
-@media (max-width: 600px) { .staff-header { min-height: 70px; padding: 12px 14px; } .staff-main { padding-top: 70px; } .staff-content { width: calc(100% - 32px); padding-top: 20px; } .staff-brand span:last-child { display: none; } .staff-header-actions { gap: 9px; } .staff-avatar { width: 34px; height: 34px; } .staff-panel { padding: 20px 16px; } }
+@media (max-width: 600px) { .staff-header { min-height: 70px; padding: 12px 14px; } .staff-main { padding-top: 70px; } .staff-content { width: calc(100% - 32px); margin: 0 16px; padding-top: 20px; } .staff-brand span:last-child { display: none; } .staff-header-actions { gap: 9px; } .staff-avatar { width: 34px; height: 34px; } .staff-panel { padding: 20px 16px; } }
 
 /* ── Staff Page Header Utility ── */
 .staff-page-header {

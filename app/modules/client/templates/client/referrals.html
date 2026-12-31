@@ -29,19 +29,26 @@
         #}
     </div>
 
-    {#- Refer a colleague (client feedback, Oct 2026): the tax team calls them and tracks the follow-up -#}
-    <div class="cx-grid cx-grid--main" id="refer-form">
-        <section class="cx-card" aria-labelledby="refer-form-title">
+    {#- Refer a colleague (client feedback, Oct 2026): the tax team calls them and tracks the follow-up.
+        Dec 2026 (client feedback): the form opens only from the Refer button, and the people already referred
+        are a table (was a list beside the form). -#}
+    {% if ref_saved %}<div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>{{ ref_saved }}</p></div>{% endif %}
+    <section class="cx-card" id="refer-form" aria-labelledby="my-refs-title">
+        <div class="cx-card__head">
+            <div>
+                <h2 class="cx-card__title" id="my-refs-title">{{ ci("users") }} Your <span class="cx-accent">referrals</span></h2>
+                <p class="cx-card__sub">People you referred and where each one is.</p>
+            </div>
+            <button class="cx-btn cx-btn--primary cx-btn--sm" type="button" data-cx-open="refer-box"{% if ref_error %} hidden{% endif %}>{{ ci("plus", "ci ci--sm") }} Refer</button>
+        </div>
+        <div id="refer-box" class="cx-refer-box"{% if not ref_error %} hidden{% endif %}>
+            <div class="cx-card__body" style="padding-bottom:0;">
+                <h3 class="cx-legend" id="refer-form-title">Refer a colleague</h3>
+                <p class="cx-hint" style="margin:0;">Tell us who to contact. Our tax team will call them and look after their return.</p>
+            </div>
             <form method="post" action="/client/referrals">
-                <div class="cx-card__head">
-                    <div>
-                        <h2 class="cx-card__title" id="refer-form-title">{{ ci("user") }} Refer a <span class="cx-accent">colleague</span></h2>
-                        <p class="cx-card__sub">Tell us who to contact. Our tax team will call them and look after their return.</p>
-                    </div>
-                </div>
                 <div class="cx-card__body cx-stack">
                     {% if ref_error %}<div class="cx-alert cx-alert--error" role="alert">{{ ci("alert") }}<p>{{ ref_error }}</p></div>{% endif %}
-                    {% if ref_saved %}<div class="cx-alert cx-alert--success" role="status">{{ ci("check-circle") }}<p>{{ ref_saved }}</p></div>{% endif %}
                     <div class="cx-form-grid">
                         <div class="cx-field">
                             <label class="cx-label" for="ref-name">Full name<span class="cx-req">*</span></label>
@@ -70,32 +77,34 @@
                     <label class="cx-check"><input type="checkbox" required /><span>My colleague is happy for {{ app_name }} to contact them.</span></label>
                 </div>
                 <div class="cx-card__foot">
+                    <button class="cx-btn cx-btn--ghost" type="button" data-cx-close="refer-box">Cancel</button>
                     <button class="cx-btn cx-btn--primary" type="submit">{{ ci("send", "ci ci--sm") }} Send referral</button>
                 </div>
             </form>
-        </section>
-
-        <section class="cx-card" aria-labelledby="my-refs-title">
-            <div class="cx-card__head cx-card__head--plain">
-                <h2 class="cx-card__title" id="my-refs-title">{{ ci("users") }} Your <span class="cx-accent">referrals</span></h2>
-            </div>
-            {% if referral_rows %}
-            <ul class="cx-reflist">
-                {% for r in referral_rows %}
-                <li>
-                    <div>
-                        <strong>{{ r.lead.name }}</strong>
-                        <span class="cx-muted">{{ r.lead.relationship or ("Signed up with your link" if r.lead.source == "link" else "Referred") }} · {{ r.lead.created_at.strftime("%b %d, %Y") }}</span>
-                    </div>
-                    <span class="cx-badge cx-badge--{{ ref_badge.get(r.tone, 'plain') }}">{{ r.status_label }}</span>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}
-            <div class="cx-card__body"><p class="cx-muted" style="margin:0;">No referrals yet. Share your link, or add a colleague with the form.</p></div>
-            {% endif %}
-        </section>
-    </div>
+        </div>
+        {% if referral_rows %}
+        <div class="cx-table-wrap">
+            <table class="cx-table">
+                <thead><tr><th>S.No</th><th>Name</th><th>Relationship</th><th>Phone</th><th>Email</th><th>Referred on</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for r in referral_rows %}
+                    <tr>
+                        <td class="cx-muted">{{ loop.index }}</td>
+                        <td><strong>{{ r.lead.name }}</strong></td>
+                        <td>{{ r.lead.relationship or ("Signed up with your link" if r.lead.source == "link" else "—") }}</td>
+                        <td class="cx-mono">{{ r.lead.phone or "—" }}</td>
+                        <td>{{ r.lead.email or "—" }}</td>
+                        <td class="cx-muted">{{ r.lead.created_at.strftime("%b %d, %Y") }}</td>
+                        <td><span class="cx-badge cx-badge--{{ ref_badge.get(r.tone, 'plain') }}">{{ r.status_label }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="cx-card__body"><p class="cx-muted" style="margin:0;">No referrals yet. Share your link, or click Refer to add a colleague.</p></div>
+        {% endif %}
+    </section>
 
     <section class="cx-card" aria-labelledby="how-title">
         <div class="cx-card__head cx-card__head--plain">

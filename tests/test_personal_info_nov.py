@@ -155,5 +155,6 @@ def test_one_visa_needs_from_and_to_dates(env):
     assert residency.data["visa_from"] == "2025-01-01" and residency.data["visa_to"] == "2027-12-31"
     page = client.get("/client/profile").text
     assert 'data-cx-show-when="visa_count=1"' in page and 'value="2025-01-01"' in page
-    assert 'aria-controls="contact"' not in page and "Address &amp; contact" in page and 'data-form="contact"' in page
+    # Contact information and the email change request moved to Email & Mobile (client feedback, Dec 2026)
+    assert 'aria-controls="contact"' not in page and 'data-form="contact"' not in page and 'id="email-form"' not in page
     assert "2025-01-01 to 2027-12-31" in as_(env, "staff").get(f"/staff/cases/{filing_id}").text

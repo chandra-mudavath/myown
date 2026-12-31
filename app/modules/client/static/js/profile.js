@@ -44,7 +44,8 @@
         document.querySelector('[data-form="address"] [name="state_province"]').value = profile.state_province || "";
         document.querySelector('[data-form="address"] [name="postal_code"]').value = profile.postal_code || "";
         document.querySelector('[data-form="address"] [name="country"]').value = profile.country || "";
-        document.querySelector('[data-form="contact"] [name="phone"]').value = profile.phone || "";
+        const phone = document.querySelector('[data-form="contact"] [name="phone"]');  // contact part moved to Email & Mobile (Dec 2026)
+        if (phone) phone.value = profile.phone || "";
     }
 
     function enterEdit(section) {
@@ -199,6 +200,14 @@
                 section.querySelector(".edit-button").hidden = false;
                 if (form.dataset.form === "personal") syncSpouse();
                 showMessage(result.message, false);
+                // Saved: on to the next tab, Taxpayer → Address → Type of return (→ Dependents is done by the
+                // Type of return form itself) (client feedback, Dec 2026)
+                const next = { personal: "address", address: "return-type" }[form.dataset.form];
+                const tab = next && document.querySelector(`[role="tab"][aria-controls="${next}"]`);
+                if (tab) {
+                    tab.click();
+                    tab.closest("[data-cx-tabs]").scrollIntoView({ behavior: "smooth", block: "start" });
+                }
             } catch (error) {
                 showMessage(error.message, true);
             }
@@ -207,7 +216,7 @@
         })
     );
 
-    document.getElementById("email-form").addEventListener("submit", async (event) => {
+    document.getElementById("email-form")?.addEventListener("submit", async (event) => {
         event.preventDefault();
         const button = event.target.querySelector("button");
         button.disabled = true;

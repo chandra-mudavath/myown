@@ -267,7 +267,8 @@ def _signed_in(request: Request, db: Session, account: AuthAccount) -> RedirectR
         AccountType.ADMIN:  "admin_dashboard",
         AccountType.HR:     "hr_dashboard",
     }
-    target = _safe_next(request.cookies.get(_NEXT_COOKIE))
+    # Clients always start on Choose a Tax Year (client feedback, Dec 31 2026); others go back to the page they were on
+    target = None if account.account_type == AccountType.CLIENT else _safe_next(request.cookies.get(_NEXT_COOKIE))
     if not (target and target.startswith(_PORTAL[account.account_type])):
         target = str(request.url_for(redirect_map[account.account_type]))
     if account.must_change_password:  # a temporary password from an admin: choose their own first

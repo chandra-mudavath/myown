@@ -51,6 +51,8 @@
 
   <h2 class="year-cards-title">Your <span class="auth-title-accent">tax years</span></h2>
 
+  {#- Empty until the client opens a year: Continue adds its card (client feedback, Dec 2026) -#}
+  {% if not year_cards %}<p class="auth-header__subtitle year-tiles-empty">No tax years yet. Choose a year above and click Continue; it will show here next time.</p>{% endif %}
   <div class="year-tiles">
     {% for c in year_cards %}
     <form method="post" action="{{ url_for('select_year_submit') }}" class="year-tile-form">
