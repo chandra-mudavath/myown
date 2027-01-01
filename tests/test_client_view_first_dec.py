@@ -47,7 +47,7 @@ def test_fbar_and_email_mobile_are_view_first(env):
 def test_dashboard_is_simpler(env):
     page = as_(env, "client").get("/client/dashboard").text
     assert "You haven't started a return" not in page and "Return <span" not in page and "filing stages are complete" not in page
-    assert "data-cx-greeting" not in page
+    assert "data-cx-greeting" in page  # greeting stays; only the status line was removed
     assert re.search(r'Tax-year <span class="cx-accent">\d{4}</span></h2>', page) and "filing stages</span>" not in page
 
 

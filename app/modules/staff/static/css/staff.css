@@ -1204,11 +1204,17 @@ html[data-theme="dark"] .staff-brand .portal-mark { background: #fff; border-rad
 /* Estimated tax summary (Jan 2027): Add once, then Add More rows; fees with a tick, quantity and price */
 .tax-sum-rows { display: grid; gap: 8px; margin: 4px 0 6px; }
 .tax-sum-rows[hidden] { display: none; }
-.tax-sum-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(100px, 0.9fr) auto; gap: 8px; align-items: center; }
+/* fixed last column so the heading row and every input row line up */
+.tax-sum-row { display: grid; grid-template-columns: minmax(150px, 1.3fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr) 160px; gap: 8px; align-items: center; }
 .tax-sum-row--head { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.7; }
 .tax-sum-row .staff-input { width: 100%; min-width: 0; }
 .tax-sum-amt { text-align: right; font-variant-numeric: tabular-nums; }
-.tax-sum-benefit { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* "$" shown inside Before / After, so all three columns read as dollars */
+.tax-sum-money { position: relative; display: block; min-width: 0; }
+.tax-sum-money::before { content: "$"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted, #6b7280); font-weight: 600; pointer-events: none; }
+.tax-sum-money .staff-input { padding-left: 22px; }
+/* Benefits: read-only box the same size as the inputs, under its heading */
+.tax-sum-benefit { display: flex; align-items: center; justify-content: flex-end; height: 38px; padding: 0 10px; box-sizing: border-box; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface-2, transparent); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tax-sum-row__btns { display: flex; gap: 6px; white-space: nowrap; }
 .tax-sum-row__btns [hidden] { display: none; }
 .staff-btn--sm { padding: 6px 10px; font-size: 0.8rem; }

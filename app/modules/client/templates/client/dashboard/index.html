@@ -8,10 +8,10 @@
 
 {% block page %}
 <div class="cx-stack">
-    <section class="cx-hero" aria-label="Today">
+    <section class="cx-hero" aria-labelledby="hero-title">
         <div>
             <p class="cx-hero__eyebrow" data-cx-today>Welcome back</p>
-            {#- Greeting "Good morning/afternoon/evening, <name>" removed for everyone (client feedback, Dec 31 2026) -#}
+            <h2 class="cx-hero__title" id="hero-title"><span data-cx-greeting>Hello</span>, {{ dashboard.display_name }}</h2>
             {#- Status line removed in both cases (client feedback, Dec 2026): "You haven't started a return for tax year …
                 yet…" and "Your <year> return is <status>. N of 7 filing stages are complete." -#}
         </div>

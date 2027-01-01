@@ -398,9 +398,9 @@
                         {% for r in (saved_rows or [{"label": "Federal"}]) %}
                         <div class="tax-sum-row" data-sum-row>
                             <input class="staff-input" name="label[]" value="{{ r.label or '' }}" maxlength="40" placeholder="e.g. Federal, California" aria-label="Refund/(Due): return name" />
-                            <input class="staff-input tax-sum-amt" name="before[]" value="{{ r.before or '' }}" inputmode="decimal" placeholder="0.00" aria-label="Before planning" data-sum-before />
-                            <input class="staff-input tax-sum-amt" name="after[]" value="{{ r.after or '' }}" inputmode="decimal" placeholder="0.00" aria-label="After planning" data-sum-after />
-                            <output class="tax-sum-benefit" data-sum-benefit aria-label="Benefits">—</output>
+                            <span class="tax-sum-money"><input class="staff-input tax-sum-amt" name="before[]" value="{{ r.before or '' }}" inputmode="decimal" placeholder="0.00" aria-label="Before planning (USD)" data-sum-before /></span>
+                            <span class="tax-sum-money"><input class="staff-input tax-sum-amt" name="after[]" value="{{ r.after or '' }}" inputmode="decimal" placeholder="0.00" aria-label="After planning (USD)" data-sum-after /></span>
+                            <output class="tax-sum-benefit" data-sum-benefit aria-label="Benefits (USD)">—</output>
                             <span class="tax-sum-row__btns">
                                 <button class="staff-btn staff-btn--ghost staff-btn--sm" type="button" data-sum-more>{{ ci("plus", "ci ci--sm") }} Add More</button>
                                 <button class="staff-btn staff-btn--ghost staff-btn--sm" type="button" data-sum-remove aria-label="Remove this row" title="Remove this row">{{ ci("x", "ci ci--sm") }}</button>
