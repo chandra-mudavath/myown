@@ -269,7 +269,8 @@ class FakeStripe:
             session["payment_intent"] = {
                 "id": f"pi_{sid}", "status": {"paid": "succeeded", "processing": "processing"}.get(state, "requires_payment_method"),
                 "last_payment_error": {"message": "The bank account has insufficient funds."} if state == "failed" else None,
-                "latest_charge": {"id": f"ch_{sid}", "payment_method_details": {"type": "us_bank_account" if ach else "card"},
+                "latest_charge": {"id": f"ch_{sid}", "payment_method_details": {"type": "us_bank_account", "us_bank_account": {"bank_name": "Chase", "last4": "6789"}} if ach else
+                                  {"type": "card", "card": {"brand": "visa", "last4": "4242", "wallet": {"type": "apple_pay"}}},
                                   "balance_transaction": {"fee": 465} if state == "paid" else None}}
         return session
 
@@ -343,12 +344,14 @@ def test_stripe_checkout_paid(env, fake_stripe):
     db = env["Session"]()
     pay = db.query(Payment).filter(Payment.gateway_payment_id == "cs_test_2").one()
     assert pay.status == "succeeded" and pay.transaction_reference == "pi_cs_test_2" and pay.payment_method == "card"
+    # the exact way it was paid is kept for the client's receipt card (Dec 31 2026)
+    assert pay.method_detail == "Apple Pay (Visa •••• 4242)"
+    assert "Apple Pay (Visa •••• 4242)" in client.get("/client/make-payment").text
     assert pay.amount == Decimal("150.00") and pay.fee_amount == Decimal("4.65")
     assert db.query(Payment).filter(Payment.gateway_payment_id == "cs_test_1").one().status == "failed"
     assert db.get(Invoice, env["invoice_id"]).status == "paid"
     assert db.get(TaxFiling, env["filing_id"]).status == "client_review"
     db.close()
-    assert "Card / Apple Pay / Google Pay" in client.get("/client/make-payment").text
 
 
 def test_stripe_cancel_and_other_clients(env, fake_stripe):
@@ -714,3 +717,39 @@ def test_pay_in_inr_is_hidden_until_switched_on(env, monkeypatch):
     assert 'data-pay-panel="inr"' not in page and 'value="inr"' not in page
     monkeypatch.setattr(settings, "PAY_IN_INR_ON", True)
     assert "<strong>Pay in INR</strong>" in as_(env, "client").get("/client/make-payment").text
+
+
+
+def test_exact_payment_method_text():
+    """Client feedback (Dec 31 2026): the receipt card says exactly how it was paid, not "Card / Apple Pay / Google Pay"."""
+    from app.platform.services.payments import razorpay_method_detail, stripe_method_detail
+    card = lambda **c: {"payment_method_details": {"type": "card", "card": c}}
+    assert stripe_method_detail(card(brand="visa", last4="4242")) == "Visa •••• 4242"
+    assert stripe_method_detail(card(brand="mastercard", last4="5555", wallet={"type": "google_pay"})) == "Google Pay (Mastercard •••• 5555)"
+    assert stripe_method_detail({"payment_method_details": {"type": "us_bank_account", "us_bank_account": {"last4": "6789"}}}) == "US bank account •••• 6789"
+    assert stripe_method_detail({}) is None
+    assert razorpay_method_detail({"method": "upi", "vpa": "priya@okhdfc"}) == "UPI · priya@okhdfc"
+    assert razorpay_method_detail({"method": "card", "card": {"network": "RuPay", "last4": "1234"}}) == "RuPay •••• 1234"
+    assert razorpay_method_detail({"method": "netbanking", "bank": "HDFC"}) == "Net banking · HDFC"
+    assert razorpay_method_detail({"method": "wallet", "wallet": "paytm"}) == "Wallet · Paytm"
+
+
+def test_backfill_fills_method_for_earlier_stripe_payments(env, fake_stripe, monkeypatch):
+    """backfill_payment_method_detail.py: Stripe payments made before Dec 31 2026 get their exact method too."""
+    import backfill_payment_method_detail as backfill
+    client = as_(env, "client")
+    start(client, env["invoice_id"])
+    fake_stripe.state["cs_test_1"] = "paid"
+    client.get("/client/payments/stripe/return?session_id=cs_test_1", follow_redirects=False)
+    db = env["Session"]()
+    pay = db.query(Payment).filter(Payment.gateway_payment_id == "cs_test_1").one()
+    pay.method_detail = None  # as if paid before the column existed
+    db.commit()
+    monkeypatch.setattr(backfill, "SessionLocal", env["Session"])
+    assert backfill.main(write=False) == 0
+    db.expire_all()
+    assert db.get(Payment, pay.id).method_detail is None  # dry run changes nothing
+    assert backfill.main(write=True) == 0
+    db.expire_all()
+    assert db.get(Payment, pay.id).method_detail == "Apple Pay (Visa •••• 4242)"
+    db.close()

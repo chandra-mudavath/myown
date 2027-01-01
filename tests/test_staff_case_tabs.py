@@ -14,7 +14,7 @@ from tests.test_client_forms import as_, env  # noqa: F401
 
 def _start_case(env) -> str:
     """The client's first save opens the year's case."""
-    as_(env, "client").post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})
+    as_(env, "client").post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})
     db = env["Session"]()
     try:
         return db.query(TaxFiling).one().id

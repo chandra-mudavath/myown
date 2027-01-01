@@ -17,28 +17,43 @@
         <div class="cx-card__head">
             <h2 class="cx-card__title" id="ph-title">{{ ci("history") }} Payment <span class="cx-accent">details</span></h2>
         </div>
-        {% set pay_badge = {"pending": "pending", "succeeded": "complete", "failed": "rejected", "refunded": "plain"} %}
-        <div class="cx-table-wrap">
-            <table class="cx-table">
-                <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead>
-                {% if payments %}
-                <tbody>
-                    {% for r in payments %}
-                    <tr>
-                        <td>{{ (r.payment.paid_at or r.payment.created_at).strftime('%b %d, %Y') }}</td>
-                        <td>{{ r.method_label }}</td>
-                        <td><span class="cx-mono">{{ r.payment.transaction_reference or "—" }}</span><br /><small class="cx-muted">{{ r.payment.payment_number }} · {{ r.invoice.invoice_number }}</small></td>
-                        <td>${{ "{:,.2f}".format(r.payment.amount) }}{% if r.payment.original_amount and r.payment.original_currency != "USD" %}<br /><small class="cx-muted">sent {{ "{:,.2f}".format(r.payment.original_amount) }} {{ r.payment.original_currency }}</small>{% endif %}</td>
-                        <td>
-                            <span class="cx-badge cx-badge--{{ pay_badge.get(r.payment.status, 'plain') }}">{{ r.status_label }}</span>
-                            {% if r.payment.failure_reason %}<br /><small class="cx-muted">{{ r.payment.failure_reason }}</small>{% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                {% endif %}
-            </table>
+        {#- One receipt card per payment (client feedback, Dec 31 2026; was a table): part payments sit side by side and
+            wrap onto the next row when the row is full. Previous table: Date · Method · Reference · Amount · Status. -#}
+        {% set pay_look = {
+            "succeeded": ("ok", "check", "Payment Successful!"),
+            "pending": ("wait", "clock", "Payment Processing"),
+            "failed": ("fail", "x", "Payment Not Accepted"),
+            "refunded": ("refund", "refund", "Payment Refunded")} %}
+        {% if payments %}
+        <div class="cx-card__body">
+            <div class="cx-paycards">
+                {% for r in payments %}
+                {% set pm = r.payment %}
+                {% set tone, icon, title = pay_look.get(pm.status, ("wait", "clock", "Payment " ~ r.status_label)) %}
+                <article class="cx-paycard cx-paycard--{{ tone }}" aria-label="{{ title }} {{ pm.payment_number }}">
+                    <span class="cx-paycard__icon">{{ ci(icon) }}</span>
+                    <h3 class="cx-paycard__title">{{ title }}</h3>
+                    <p class="cx-paycard__sub">
+                        {%- if pm.status == "succeeded" %}Thank you for choosing {{ app_name }}.
+                        {%- elif pm.status == "failed" %}{{ pm.failure_reason or "This payment didn't go through." }}
+                        {%- elif pm.status == "refunded" %}This payment was refunded to you.
+                        {%- else %}We'll update this once the payment is confirmed.{% endif -%}
+                    </p>
+                    <dl class="cx-paycard__rows">
+                        <dt>{{ "Amount paid" if pm.status == "succeeded" else "Amount" }}</dt>
+                        <dd>${{ "{:,.2f}".format(pm.amount) }}{% if pm.original_amount and pm.original_currency != "USD" %}<small>sent {{ "{:,.2f}".format(pm.original_amount) }} {{ pm.original_currency }}</small>{% endif %}</dd>
+                        {#- The real transaction id (client feedback, Dec 31 2026; was our PAY-number): Stripe pi_…, Razorpay pay_…,
+                            or the UTR / bank reference for UPI and bank transfers. Our own number only when there is none. -#}
+                        <dt>Transaction ID</dt><dd class="cx-mono">{{ pm.transaction_reference or pm.payment_number }}</dd>
+                        <dt>Payment date</dt><dd>{{ (pm.paid_at or pm.created_at).strftime('%b %d, %Y') }}</dd>
+                        <dt>Payment method</dt><dd>{% for part in (pm.method_detail or r.method_label).split("@") %}{{ part }}{% if not loop.last %}@<wbr>{% endif %}{% endfor %}</dd>
+                        <dt>Status</dt><dd class="cx-paycard__status">{{ r.status_label }}</dd>
+                    </dl>
+                </article>
+                {% endfor %}
+            </div>
         </div>
+        {% endif %}
         {% if not payments %}
         <div class="cx-empty">
             <span class="cx-empty__icon">{{ ci("card") }}</span>

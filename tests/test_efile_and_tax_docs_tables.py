@@ -60,7 +60,7 @@ def test_efile_documents_signed_copy_and_ip_pins(env):
     assert 'name="taxpayer_pin"' not in page and 'name="spouse_pin"' not in page and "Electronic <span" not in page
     assert page.index('name="consent_efile"') < page.index('id="edocs-title"')
     # a bad IP PIN is refused
-    bad = client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "taxpayer_ip_pin": "12",
+    bad = client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "taxpayer_ip_pin": "12",
                                                          "consent_efile": "on"}, follow_redirects=False)
     assert "IP+PIN" in bad.headers["location"]
     r = client.post("/client/efile-authorization", files={"efile_file": ("signed.pdf", b"%PDF-1.4 signed", "application/pdf")},

@@ -38,7 +38,8 @@ class FakeRazorpay:
         pid = f"pay_{len(self.payments) + 1}"
         self.payments[pid] = {"id": pid, "entity": "payment", "order_id": order_id, "amount": self.orders[order_id]["amount"],
                               "currency": "INR", "status": status, "method": method, "fee": 31300 if status == "captured" else None,
-                              "amount_refunded": 0, "error_description": error}
+                              "amount_refunded": 0, "error_description": error,
+                              **({"vpa": "client@okhdfc"} if method == "upi" else {})}
         return self.payments[pid]
 
     def get_payment(self, payment_id):
@@ -149,7 +150,7 @@ def test_checkout_paid(env, rzp):
     assert db.get(TaxFiling, env["filing_id"]).status == "client_review"
     db.close()
     history = client.get("/client/make-payment").text
-    assert "UPI (India)" in history and "13,275.00 INR" in history
+    assert "UPI · client@<wbr>okhdfc" in history and "13,275.00 INR" in history  # the exact UPI ID (Dec 31 2026)
 
 
 def test_authorized_payment_is_captured(env, rzp):

@@ -431,6 +431,52 @@ def _expanded(value) -> dict:
     return value if isinstance(value, dict) else ({"id": value} if value else {})
 
 
+_CARD_BRANDS = {"visa": "Visa", "mastercard": "Mastercard", "amex": "American Express", "discover": "Discover",
+                "diners": "Diners Club", "jcb": "JCB", "unionpay": "UnionPay", "rupay": "RuPay", "maestro": "Maestro"}
+_WALLETS = {"apple_pay": "Apple Pay", "google_pay": "Google Pay", "samsung_pay": "Samsung Pay", "link": "Link"}
+
+
+def _card_text(brand: str | None, last4: str | None) -> str:
+    name = _CARD_BRANDS.get((brand or "").lower(), (brand or "Card").title())
+    return f"{name} •••• {last4}" if last4 else name
+
+
+def stripe_method_detail(charge: dict) -> str | None:
+    """How a Stripe charge was paid, for the client's receipt: "Visa •••• 4242", "Apple Pay (Visa •••• 4242)",
+    "Chase •••• 6789" (US bank) or "Link". None when Stripe didn't say."""
+    d = (charge or {}).get("payment_method_details") or {}
+    kind = d.get("type")
+    if kind == "card":
+        card = d.get("card") or {}
+        text = _card_text(card.get("brand"), card.get("last4"))
+        wallet = _WALLETS.get(((card.get("wallet") or {}).get("type")) or "")
+        return f"{wallet} ({text})" if wallet else text
+    if kind == "us_bank_account":
+        bank = d.get("us_bank_account") or {}
+        name = bank.get("bank_name") or "US bank account"
+        return f"{name} •••• {bank['last4']}" if bank.get("last4") else name
+    if kind == "link":
+        return "Link"
+    return None
+
+
+def razorpay_method_detail(rp: dict) -> str | None:
+    """How a Razorpay payment was paid: "UPI · name@okhdfc", "RuPay •••• 1234", "Net banking · HDFC", "Wallet · Paytm"."""
+    method = (rp or {}).get("method") or ""
+    if method == "upi":
+        vpa = rp.get("vpa") or (rp.get("upi") or {}).get("vpa")
+        return f"UPI · {vpa}" if vpa else "UPI"
+    if method in ("card", "emi"):
+        card = rp.get("card") if isinstance(rp.get("card"), dict) else {}
+        text = _card_text(card.get("network"), card.get("last4"))
+        return f"EMI · {text}" if method == "emi" else text
+    if method == "netbanking":
+        return f"Net banking · {rp['bank']}" if rp.get("bank") else "Net banking"
+    if method == "wallet":
+        return f"Wallet · {str(rp['wallet']).title()}" if rp.get("wallet") else "Wallet"
+    return None
+
+
 def _mark_paid(db: Session, pay: Payment, session: dict, charge: dict) -> None:
     if session.get("amount_total") is not None:
         pay.original_amount = (Decimal(session["amount_total"]) / 100).quantize(CENT)
@@ -459,6 +505,9 @@ def _apply_session(db: Session, pay: Payment, session: dict) -> str:
     kind = (charge.get("payment_method_details") or {}).get("type") or (intent.get("payment_method_types") or [""])[0]
     if pay.payment_method == "stripe" and kind:
         pay.payment_method = STRIPE_METHOD.get(kind, "stripe")
+    detail = stripe_method_detail(charge)
+    if detail:
+        pay.method_detail = detail[:80]
     state = intent.get("status") or ("succeeded" if session.get("payment_status") == "paid" else "processing")
     if state == "succeeded":
         if pay.status not in ("succeeded", "refunded"):
@@ -750,6 +799,7 @@ def _apply_razorpay_payment(db: Session, pay: Payment, rp: dict) -> str:
             return "succeeded"
         pay.transaction_reference = rp["id"][:100]
         pay.payment_method = RZP_METHOD.get(rp.get("method", ""), "razorpay")
+        pay.method_detail = (razorpay_method_detail(rp) or "")[:80] or pay.method_detail
         if rp.get("amount") is not None:
             pay.original_amount = (Decimal(rp["amount"]) / 100).quantize(CENT)
         pay.original_currency = (rp.get("currency") or "INR").upper()[:3]

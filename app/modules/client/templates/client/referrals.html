@@ -85,7 +85,7 @@
         {% if referral_rows %}
         <div class="cx-table-wrap">
             <table class="cx-table">
-                <thead><tr><th>S.No</th><th>Name</th><th>Relationship</th><th>Phone</th><th>Email</th><th>Referred on</th><th>Status</th></tr></thead>
+                <thead><tr><th>S.No</th><th>Name</th><th>Relationship</th><th>Phone</th><th>Email</th><th>Comment</th><th>Referred on</th><th>Status</th></tr></thead>
                 <tbody>
                     {% for r in referral_rows %}
                     <tr>
@@ -94,6 +94,8 @@
                         <td>{{ r.lead.relationship or ("Signed up with your link" if r.lead.source == "link" else "—") }}</td>
                         <td class="cx-mono">{{ r.lead.phone or "—" }}</td>
                         <td>{{ r.lead.email or "—" }}</td>
+                        {#- What the client typed in "Anything we should know?" (client feedback, Dec 31 2026) -#}
+                        <td style="min-width:12rem;max-width:22rem;white-space:pre-line;overflow-wrap:anywhere;">{{ r.lead.note or "—" }}</td>
                         <td class="cx-muted">{{ r.lead.created_at.strftime("%b %d, %Y") }}</td>
                         <td><span class="cx-badge cx-badge--{{ ref_badge.get(r.tone, 'plain') }}">{{ r.status_label }}</span></td>
                     </tr>

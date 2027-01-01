@@ -263,8 +263,14 @@ def _pick(form, name: str, allowed: tuple[str, ...]) -> str:
 
 
 def _date(form, name: str) -> str:
+    """A real calendar date (yyyy-mm-dd, 4-digit year from 1900); anything else counts as not given (Dec 31 2026)."""
     value = _clean(form, name, 10)
-    return value if _DATE.match(value) else ""
+    if not _DATE.match(value):
+        return ""
+    try:
+        return value if date.fromisoformat(value).year >= 1900 else ""
+    except ValueError:  # e.g. 2025-02-30
+        return ""
 
 
 def _birth_date_problem(value: str) -> str | None:
@@ -300,13 +306,13 @@ def residency_from_form(form) -> tuple[dict, str | None]:
     visa_type_other = _clean(form, "visa_type_other", 60) if visa_type == "Other" else ""
     if visa_type == "Other" and not visa_type_other:
         return {}, "Enter the name of your current visa."
-    # One visa in the year: its From / To dates are needed (client feedback, Dec 2026)
+    # One visa in the year: its From date is needed, the To date is optional (client feedback, Dec 2026)
     visa_from = visa_to = ""
     if visa_count == "1":
         visa_from, visa_to = _date(form, "visa_from"), _date(form, "visa_to")
-        if not visa_from or not visa_to:
-            return {}, "Enter the From and To dates of your current visa."
-        if visa_to < visa_from:
+        if not visa_from:
+            return {}, "Enter the From date of your current visa."
+        if visa_to and visa_to < visa_from:
             return {}, "Current visa: the end date is before the start date."
     earlier = []
     for i in range(1, int(visa_count)):
@@ -534,6 +540,7 @@ def bank_account_from_form(form) -> tuple[dict, str | None, str | None]:
         return {}, "Fill in the bank name, account type and account holder name.", missing
     if len(routing) != 9:
         return {}, "The routing number (electronic) must be 9 digits.", "routing_number"
+    # ABA calculation remainder is 0
     if (3 * sum(int(routing[i]) for i in (0, 3, 6)) + 7 * sum(int(routing[i]) for i in (1, 4, 7))
             + sum(int(routing[i]) for i in (2, 5, 8))) % 10:
         return {}, "That routing number isn't valid. Check it on a cheque or your bank's website.", "routing_number"

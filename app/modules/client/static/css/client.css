@@ -1896,3 +1896,25 @@ html[data-theme="dark"] .cx-card-note, html[data-theme="dark"] .cx-legend .cx-ca
     .cx-tip--field::after { top: 1.5rem; left: 0; right: auto; max-width: 100%; }
 }
 .cx-span-3 { grid-column: 1 / -1; }  /* a full row in a 3-column form (Dependents → Apply ITIN box, Dec 2026) */
+
+/* Make Payment → Payment details: one receipt card per payment (client feedback, Dec 31 2026). Cards sit side by
+   side and wrap onto the next row when the row is full (about 4 a row on a laptop, 1 on a phone). */
+.cx-paycards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 1rem; }
+.cx-paycard { --pc: var(--cx-green); --pc-soft: var(--cx-green-soft);
+    display: flex; flex-direction: column; align-items: center; padding: 1.25rem 1.1rem 1rem; border: 1px solid var(--cx-border);
+    border-top: 3px solid var(--pc); border-radius: 14px; background: var(--cx-card); text-align: center; }
+.cx-paycard--wait { --pc: var(--cx-amber); --pc-soft: var(--cx-amber-soft); }
+.cx-paycard--fail { --pc: var(--cx-red); --pc-soft: var(--cx-red-soft); }
+.cx-paycard--refund { --pc: var(--cx-violet); --pc-soft: var(--cx-violet-soft); }
+.cx-paycard__icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--pc); color: #fff; }
+.cx-paycard__icon .ci { width: 1.3rem; height: 1.3rem; stroke-width: 2.6; }
+.cx-paycard__title { margin: 0.6rem 0 0.15rem; color: var(--pc); font-size: 1.05rem; font-weight: 700; }
+.cx-paycard__sub { margin: 0 0 0.85rem; color: var(--cx-muted); font-size: 0.8rem; }
+.cx-paycard__rows { display: grid; grid-template-columns: auto 1fr; width: 100%; margin: 0; font-size: 0.82rem; text-align: left; }
+.cx-paycard__rows dt, .cx-paycard__rows dd { margin: 0; padding: 0.5rem 0; border-top: 1px solid var(--cx-border); }
+.cx-paycard__rows dt { color: var(--cx-muted); padding-right: 0.75rem; }
+.cx-paycard__rows dt { white-space: nowrap; }
+.cx-paycard__rows dd { min-width: 0; text-align: right; font-weight: 500; overflow-wrap: break-word; }
+.cx-paycard__rows dd.cx-mono { overflow-wrap: anywhere; }  /* long gateway ids like pi_3Qn… */
+.cx-paycard__rows dd small { display: block; color: var(--cx-muted); font-weight: 400; }
+.cx-paycard__status { color: var(--pc); font-weight: 600 !important; }

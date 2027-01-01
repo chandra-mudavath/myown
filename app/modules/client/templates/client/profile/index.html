@@ -347,8 +347,8 @@
                                 <input class="cx-input" id="rt-visa-from" name="visa_from" type="date" required value="{{ residency.get('visa_from', '') }}" />
                             </div>
                             <div class="cx-field">
-                                <label class="cx-label" for="rt-visa-to">Current visa valid to<span class="cx-req">*</span></label>
-                                <input class="cx-input" id="rt-visa-to" name="visa_to" type="date" required value="{{ residency.get('visa_to', '') }}" />
+                                <label class="cx-label" for="rt-visa-to">Current visa valid to</label>
+                                <input class="cx-input" id="rt-visa-to" name="visa_to" type="date" value="{{ residency.get('visa_to', '') }}" />
                             </div>
                         </div>
                         <div class="cx-field">
@@ -442,7 +442,17 @@
                             <dt>Relationship</dt><dd>{{ d.relationship or "—" }}</dd>
                             <dt>Date of birth</dt><dd>{{ dob[1] ~ '/' ~ dob[2] ~ '/' ~ dob[0] if dob | length == 3 else (d.date_of_birth or "—") }} <small>(mm/dd/yyyy)</small></dd>
                             {% if d.id_type == 'applying' %}
-                            <dt>SSN / ITIN</dt><dd>Applying ITIN{% if d.itin and d.itin.via %} ({{ 'through ' ~ app_name if d.itin.via == 'covrenttax' else 'self' }}){% endif %}</dd>
+                            <dt>SSN / ITIN</dt><dd>Applying ITIN</dd>
+                            {#- The saved ITIN application details too, not only "Applying ITIN" (client feedback, Dec 31 2026) -#}
+                            {% set dti = d.itin or {} %}
+                            <dt>Apply ITIN through</dt><dd>{{ (app_name if dti.via == 'covrenttax' else 'Self') if dti.via else "—" }}</dd>
+                            {% if dti.via == 'covrenttax' %}
+                            {% for key, label in itin_fields %}
+                            {% set v = dti.get(key) or '' %}
+                            {% set vd = v.split('-') if key in ("first_entry", "passport_expiry", "visa_expiry") else [] %}
+                            <dt>{{ label }}</dt><dd{% if key in ("passport_number", "visa_number") %} class="cx-mono"{% endif %}>{{ (vd[1] ~ '/' ~ vd[2] ~ '/' ~ vd[0]) if vd | length == 3 else (v or "—") }}{% if vd | length == 3 %} <small>(mm/dd/yyyy)</small>{% endif %}</dd>
+                            {% endfor %}
+                            {% endif %}
                             {% else %}
                             <dt>{{ (d.id_type or 'ssn') | upper }} number</dt><dd class="cx-mono">{{ d.id_text or "—" }}</dd>
                             {% endif %}

@@ -22,8 +22,8 @@
                 <div class="cx-card__body">
                     <div class="cx-form-grid">
                         <div class="cx-field">
-                            <label class="cx-label" for="efile_file">Upload document<span class="cx-opt">Signed copy</span></label>
-                            <input class="cx-input" type="file" id="efile_file" name="efile_file" accept=".jpg,.jpeg,.png,.pdf" />
+                            <label class="cx-label" for="efile_file">Upload document (signed copy)<span class="cx-req">*</span></label>
+                            <input class="cx-input" type="file" id="efile_file" name="efile_file" accept=".jpg,.jpeg,.png,.pdf" required />
                         </div>
                         <div class="cx-field">
                             <label class="cx-label" for="efile_comment">Comments<span class="cx-opt">Optional</span></label>
@@ -45,7 +45,7 @@
                     </label>
                 </div>
                 <div class="cx-card__foot">
-                    <button type="submit" class="cx-btn cx-btn--primary">{{ ci("sign", "ci ci--sm") }} Sign &amp; authorize</button>
+                    <button type="submit" class="cx-btn cx-btn--primary">Submit</button>
                 </div>
             </form>
         </section>

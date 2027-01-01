@@ -40,7 +40,7 @@ def _add_hr(forms_env):
 
 def test_hr_cannot_open_cases_clients_or_documents(forms_env):
     client = as_(forms_env, "client")
-    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})  # makes a case
+    client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})  # makes a case
     db = forms_env["Session"]()
     case_id = db.query(TaxFiling).one().id
     db.close()
@@ -232,7 +232,7 @@ def test_staff_accounts_are_made_by_admins_only(env, monkeypatch):
 
 def test_staff_views_of_case_details_are_logged(forms_env):
     client = as_(forms_env, "client")
-    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})
+    client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})
     db = forms_env["Session"]()
     case_id = db.query(TaxFiling).one().id
     db.close()

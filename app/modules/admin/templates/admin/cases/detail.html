@@ -99,7 +99,7 @@
             {% if residency %}
             {{ facts([("Nationality", residency.nationality_other or residency.nationality), ("Visas held in " ~ case.tax_year, residency.visa_count),
                       ("Current visa", residency.visa_type_other or residency.visa_type),
-                      ("Current visa dates", (residency.visa_from ~ ' to ' ~ residency.visa_to) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
+                      ("Current visa dates", (residency.visa_from ~ (' to ' ~ residency.visa_to if residency.visa_to else ' (no end date given)')) if residency.visa_from else ('' if residency.visa_count == '1' else 'See earlier visas below')),
                       ("First entry into the US", residency.first_entry),
                       ("183+ days in the US", residency.days_183 | capitalize)]) }}
             {% if residency.earlier_visas %}

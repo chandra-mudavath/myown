@@ -8,18 +8,12 @@
 
 {% block page %}
 <div class="cx-stack">
-    <section class="cx-hero" aria-labelledby="hero-title">
+    <section class="cx-hero" aria-label="Today">
         <div>
             <p class="cx-hero__eyebrow" data-cx-today>Welcome back</p>
-            <h2 class="cx-hero__title" id="hero-title"><span data-cx-greeting>Hello</span>, {{ dashboard.display_name }}</h2>
-            {#- No-filing line "You haven't started a return for tax year … yet. Start a filing and we'll guide you through
-                each stage." removed (client feedback, Dec 2026) -#}
-            {% if f %}
-            <p class="cx-hero__text">
-                Your {{ selected_year }} return is <strong>{{ f.status | lower }}</strong>.
-                {{ dashboard.stages_done }} of {{ dashboard.filing_stages | length }} filing stages are complete.
-            </p>
-            {% endif %}
+            {#- Greeting "Good morning/afternoon/evening, <name>" removed for everyone (client feedback, Dec 31 2026) -#}
+            {#- Status line removed in both cases (client feedback, Dec 2026): "You haven't started a return for tax year …
+                yet…" and "Your <year> return is <status>. N of 7 filing stages are complete." -#}
         </div>
         <div class="cx-hero__side">
             {% if f %}

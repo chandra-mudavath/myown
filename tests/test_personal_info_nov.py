@@ -85,7 +85,7 @@ def test_dependent_ssn_or_itin_number_is_required(env):
     deps, filing_id = _section(env, intake.DEPENDENTS)
     assert [(d["id_type"], d["id_number"]) for d in deps.data["items"]] == [("itin", "912345678"), ("applying", "")]
     page = client.get("/client/profile").text
-    assert '<dt>ITIN number</dt><dd class="cx-mono">912-34-5678</dd>' in page and "Applying ITIN (self)" in page  # in full (Dec 2026)
+    assert '<dt>ITIN number</dt><dd class="cx-mono">912-34-5678</dd>' in page and "<dt>Apply ITIN through</dt><dd>Self</dd>" in page  # in full (Dec 2026)
     assert "ITIN 912-34-5678" in as_(env, "staff").get(f"/staff/cases/{filing_id}").text
 
 
@@ -148,7 +148,8 @@ def test_one_visa_needs_from_and_to_dates(env):
     client = as_(env, "client")
     base = {"visa_count": "1", "nationality": "Indian", "visa_type": "H1B", "days_183": "yes"}
     post = lambda data: client.post("/client/profile/residency", data=data, follow_redirects=False).headers["location"]
-    assert "From+and+To+dates" in post(base)
+    assert "From+date" in post(base)
+    assert post({**base, "visa_from": "2025-01-01"}).endswith("#dependents")  # To date is optional
     assert "end+date+is+before" in post({**base, "visa_from": "2025-06-01", "visa_to": "2025-01-01"})
     assert post({**base, "visa_from": "2025-01-01", "visa_to": "2027-12-31"}).endswith("#dependents")
     residency, filing_id = _section(env, intake.RESIDENCY)

@@ -19,7 +19,7 @@ from app.platform.models.filing_document import DocumentComment, FilingDocument
 from app.platform.models.lookups import StaffRoleLookup
 from app.platform.models.system import NotificationRead
 from app.platform.models.tax_filing import TaxFiling
-from app.platform.services.document_review import REVIEW_CATEGORY
+from app.platform.services.document_review import EFILE_CATEGORY, REVIEW_CATEGORY
 
 from tests.test_client_forms import as_, env  # noqa: F401
 
@@ -40,9 +40,10 @@ def _doc(db, filing, n, by_type, by_id, category="Income", version=1, group=None
 
 def _setup(env):  # noqa: F811
     """A case with an upload, a re-upload, a draft sent by staff, the client's approval and an assignment."""
-    as_(env, "client").post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})
+    as_(env, "client").post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})
     db = env["Session"]()
     filing = db.query(TaxFiling).one()
+    db.query(FilingDocument).filter(FilingDocument.category == EFILE_CATEGORY).delete()  # the post only starts the case
     client_acc = db.query(AuthAccount).filter(AuthAccount.email == "client@x.test").one()
     staff_acc = db.query(AuthAccount).filter(AuthAccount.email == "staff@x.test").one()
     staff = db.query(Staff).filter(Staff.account_id == staff_acc.id).one()

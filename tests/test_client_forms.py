@@ -78,9 +78,9 @@ def _section(env, name):
 
 def test_efile_authorization_is_saved_and_shown_to_staff(env):
     client = as_(env, "client")
-    r = client.post("/client/efile-authorization", data={"taxpayer_pin": "00000", "consent_efile": "on"})
+    r = client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "00000", "consent_efile": "on"})
     assert "5 digits and not all zeros" in r.text  # the error shows on the page after the redirect
-    r = client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"}, follow_redirects=False)
+    r = client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"}, follow_redirects=False)
     assert r.status_code == 303 and "saved=" in r.headers["location"]
     row, filing_id = _section(env, intake.EFILE)
     assert row.data["taxpayer_pin"] == "12345" and row.submitted_at
@@ -91,13 +91,23 @@ def test_efile_authorization_is_saved_and_shown_to_staff(env):
 
 
 def test_efile_needs_consent(env):
-    r = as_(env, "client").post("/client/efile-authorization", data={"taxpayer_pin": "12345"}, follow_redirects=False)
+    r = as_(env, "client").post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345"}, follow_redirects=False)
     assert "error=" in r.headers["location"]
+
+
+def test_efile_needs_the_signed_copy(env):
+    """Upload is required: a form with only the consent ticked was being accepted (Dec 2026)."""
+    client = as_(env, "client")
+    assert 'name="efile_file" accept=".jpg,.jpeg,.png,.pdf" required' in client.get("/client/efile-authorization").text
+    r = client.post("/client/efile-authorization", data={"consent_efile": "on"}, follow_redirects=False)
+    assert "error=" in r.headers["location"]
+    assert "Upload the signed copy" in client.get(r.headers["location"]).text
+    assert "Awaiting signature" in client.get("/client/efile-authorization").text
 
 
 def test_stage_request_becomes_a_question_for_the_tax_team(env):
     client = as_(env, "client")
-    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})  # starts the case
+    client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})  # starts the case
     r = client.post("/client/update-stage/request", data={"request_type": "expedite", "stage_comments": "Any news?"},
                     follow_redirects=False)
     assert "thread=" in r.headers["location"]
@@ -189,7 +199,7 @@ def test_client_pages_never_show_the_internal_case_number(env):
     # FLI_… numbers are for the tax team only (Dec 2026). Chat hides them in chat.js; Make Payment still shows the
     # case number as the payment remark (backend unchanged), so it isn't in this list.
     client = as_(env, "client")
-    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})  # starts the case
+    client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})  # starts the case
     db = env["Session"]()
     number = db.query(TaxFiling).one().case_number
     db.close()
@@ -206,7 +216,7 @@ def test_dashboard_lists_the_sidebar_tabs_with_view_or_continue(env):
     # Dec 2026: the "filing stages" card lists the tabs the client fills in; Complete -> View, Pending -> Continue
     import re as _re
     client = as_(env, "client")
-    client.post("/client/efile-authorization", data={"taxpayer_pin": "12345", "consent_efile": "on"})
+    client.post("/client/efile-authorization", files={"efile_file": ("8879.pdf", b"%PDF-1.4 signed", "application/pdf")}, data={"taxpayer_pin": "12345", "consent_efile": "on"})
     card = client.get("/client/dashboard").text.split('id="stages-title"', 1)[1].split("</section>", 1)[0]
     rows = _re.findall(r'cx-stage__label">\s*([^<]+?)\s*<.*?cx-badge--(\w+)">.*?href="([^"]+)">\s*(View|Continue)', card, _re.S)
     assert [r[0] for r in rows] == ["Personal Info", "Tax Notes", "Upload Documents", "Make Payment", "Bank Details",

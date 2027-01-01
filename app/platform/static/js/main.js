@@ -155,3 +155,38 @@ document.addEventListener("click", function (e) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", keepPlace);
     else keepPlace();
 })();
+
+// ── Date fields typed by hand (client feedback, Dec 31 2026) ─────────────────
+// Chrome lets the year box take 6 digits (e.g. 275760) unless the field has a max, and a day that doesn't exist in
+// the month (31 for April, 29 Feb in a normal year) leaves the field "bad". Every date field gets a 4-digit year
+// range (1900-9999, unless the page set its own min/max) and a clear message when what was typed isn't a real date.
+// Picking from the calendar is unaffected.
+(function () {
+    const MSG = "Enter a valid date as mm/dd/yyyy, e.g. 12/23/1997.";
+    const prepare = (el) => {
+        if (el.dataset.dateGuard) return;
+        el.dataset.dateGuard = "1";
+        if (!el.max) el.max = "9999-12-31";
+        if (!el.min) el.min = "1900-01-01";
+    };
+    const check = (el) => {
+        const year = el.value ? Number(el.value.slice(0, 4)) : 0;
+        const bad = el.validity.badInput || (el.value && (!/^\d{4}-\d{2}-\d{2}$/.test(el.value) || year < 1900 || year > 9999));
+        el.setCustomValidity(bad ? MSG : "");
+    };
+    const isDate = (el) => el instanceof HTMLInputElement && el.type === "date";
+    const prepareAll = () => document.querySelectorAll('input[type="date"]').forEach(prepare);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", prepareAll);
+    else prepareAll();
+    // Fields added later (e.g. another dependent row) are set up the moment they get focus, before any typing
+    document.addEventListener("focusin", (e) => { if (isDate(e.target)) prepare(e.target); });
+    ["input", "change", "blur"].forEach((type) =>
+        document.addEventListener(type, (e) => { if (isDate(e.target)) check(e.target); }, true));
+    // Check every date field when a submit button is pressed (before the browser's own check), so a half-typed
+    // date can't slip through and the message is ours
+    document.addEventListener("click", (e) => {
+        const btn = e.target instanceof Element && e.target.closest('button[type="submit"], button:not([type]), input[type="submit"]');
+        const form = btn && btn.form;
+        if (form) form.querySelectorAll('input[type="date"]').forEach(check);
+    }, true);
+})();

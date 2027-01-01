@@ -949,31 +949,30 @@ async def client_efile_authorization(request: Request, account: ClientAccount, d
 @router.post("/efile-authorization", name="client_save_efile_authorization")
 async def client_save_efile_authorization(request: Request, account: ClientAccount, db: Session = Depends(get_db),
                                           tax_year: str | None = Cookie(None)):
-    """Form 8879: the client's self-select PIN(s), IP PINs and consent, so the tax team can e-file the return. With a
-    file, the signed copy of what the tax team sent is saved too, with the client's comment (client feedback, Dec 2026)."""
+    """Form 8879: the client's IP PINs and consent, so the tax team can e-file the return, with the signed copy of
+    what the tax team sent (required, Dec 2026) and the client's comment (client feedback, Dec 2026)."""
     form = await request.form()
     data, err = intake.efile_from_form(form)
     if err:
         return _redirect("/client/efile-authorization", err, "")
     data["ip_address"] = request.client.host if request.client else ""
-    filing = _year_case(db, account, tax_year)
     upload = form.get("efile_file")
+    if not getattr(upload, "filename", ""):  # the signed copy is required: an empty form was being accepted
+        return _redirect("/client/efile-authorization", "Upload the signed copy of your e-file document.", "")
+    filing = _year_case(db, account, tax_year)
     comment = str(form.get("efile_comment") or "").strip()[:2000]
-    if getattr(upload, "filename", ""):
-        try:
-            doc = store_upload(db, client=_own_client(db, account), filing=filing, file=upload, category=EFILE_CATEGORY,
-                               document_name=None, document_group_id=None, uploaded_by_type="client", uploaded_by_id=account.id)
-        except HTTPException as e:  # wrong type, too big, empty
-            if e.status_code >= 500:
-                raise
-            db.rollback()
-            return _redirect("/client/efile-authorization", str(e.detail), "")
-        doc.status = "accepted"
-        db.flush()
-        if comment:
-            add_comment(db, document=doc, kind="note", body=comment, author_type="client", author_account_id=account.id)
-    elif comment:
-        data["comment"] = comment  # no file: the comment goes with the authorization
+    try:
+        doc = store_upload(db, client=_own_client(db, account), filing=filing, file=upload, category=EFILE_CATEGORY,
+                           document_name=None, document_group_id=None, uploaded_by_type="client", uploaded_by_id=account.id)
+    except HTTPException as e:  # wrong type, too big, empty
+        if e.status_code >= 500:
+            raise
+        db.rollback()
+        return _redirect("/client/efile-authorization", str(e.detail), "")
+    doc.status = "accepted"
+    db.flush()
+    if comment:
+        add_comment(db, document=doc, kind="note", body=comment, author_type="client", author_account_id=account.id)
     intake.save_section(db, filing, intake.EFILE, data, account.id, submitted=True)
     return _redirect("/client/efile-authorization", None, "Thank you. Your e-file authorization was sent to your tax team.")
 

@@ -60,7 +60,7 @@ def create_order(*, amount_inr: Decimal, receipt: str, notes: dict) -> dict:
 
 
 def get_payment(payment_id: str) -> dict:
-    return _call("GET", f"/payments/{payment_id}")
+    return _call("GET", f"/payments/{payment_id}?expand[]=card")  # card: network and last 4 for the receipt
 
 
 def order_payments(order_id: str) -> list[dict]:

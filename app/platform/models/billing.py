@@ -93,6 +93,9 @@ class Payment(Base):
     client_id: Mapped[str] = mapped_column(String(36), ForeignKey("clients.id"), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    # The exact way it was paid, as the gateway reported it, e.g. "Apple Pay (Visa •••• 4242)", "Chase •••• 6789",
+    # "UPI · name@okhdfc" (client feedback, Dec 31 2026). Empty for manual / older payments: payment_method is shown.
+    method_detail: Mapped[str | None] = mapped_column(String(80), nullable=True)
     transaction_reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
