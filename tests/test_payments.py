@@ -753,3 +753,23 @@ def test_backfill_fills_method_for_earlier_stripe_payments(env, fake_stripe, mon
     db.expire_all()
     assert db.get(Payment, pay.id).method_detail == "Apple Pay (Visa •••• 4242)"
     db.close()
+
+
+def test_new_invoice_form_starts_from_the_tax_summary_fees(env):
+    """Jan 2027: opened from a case, the admin's new invoice has the staff's Tax Summary fees (qty and price)."""
+    from app.platform.services import tax_summary
+    db = env["Session"]()
+    svc = db.query(Service).one()
+    svc_id, svc_name = svc.id, svc.name
+    filing = db.get(TaxFiling, env["filing_id"])
+    tax_summary.save(db, filing, {"rows": [{"label": "Federal", "before": "0", "after": "10"}],
+                                  "fees": [{"service_id": svc_id, "name": svc_name, "quantity": 2, "unit_price": "19.00"}]}, None)
+    db.close()
+    svc = type("S", (), {"id": svc_id})
+    admin = as_(env, "admin")
+    page = admin.get(f"/admin/payments/invoices/new?case_id={env['filing_id']}").text
+    assert f'name="qty_{svc.id}" type="number" min="0" max="100" value="2"' in page
+    assert f'name="price_{svc.id}" inputmode="decimal" value="19.00"' in page and "Filled in from the fees staff ticked" in page
+    # without a case it is the list price and 0
+    page = admin.get("/admin/payments/invoices/new").text
+    assert f'name="price_{svc.id}" inputmode="decimal" value="150.00"' in page and "Filled in from" not in page

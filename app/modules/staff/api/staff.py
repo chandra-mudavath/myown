@@ -875,6 +875,7 @@ def staff_case_detail(case_id: str, request: Request, account: CaseStaffAccount,
             # Estimated Tax Summary: entered here by a Preparer / Reviewer / Manager (client feedback, Nov 2026)
             "tax_summary": tax_summary.view(db, filing) if filing else None,
             "fee_details": tax_summary.fee_details(db, filing),
+            "summary_fees": tax_summary.fee_form(db, filing) if filing else [],
             "can_edit_summary": tax_summary.can_edit(staff) and filing is not None and assignments.can_act(db, staff, filing.id),
             "summary_saved": request.query_params.get("summary_saved", ""),
             "summary_error": request.query_params.get("summary_error", ""),
@@ -1251,17 +1252,17 @@ def staff_add_case_comment(case_id: str, account: CaseStaffAccount, body: str = 
 
 @router.post("/cases/{filing_id}/tax-summary", name="staff_save_tax_summary")
 async def staff_save_tax_summary(filing_id: str, request: Request, account: CaseStaffAccount, db: Session = Depends(get_db)):
-    """Save the Estimated Tax Summary the client sees on Tax Summary. Preparer, Reviewer or Manager only."""
+    """Save the Estimated Tax Summary and the fees the client sees on Tax Summary. Any staff on the case (Jan 2027)."""
     staff = db.query(Staff).filter(Staff.account_id == account.id).first()
     if not tax_summary.can_edit(staff):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only a Preparer, Reviewer or Manager can update the tax summary.")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only staff on the case can update the tax summary.")
     filing = db.query(TaxFiling).filter(TaxFiling.id == filing_id).first()
     if not filing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
     if not assignments.can_act(db, staff, filing.id):
         query = urlencode({"summary_error": assignments.TEAM_ONLY_MESSAGE})
         return RedirectResponse(f"/staff/cases/{filing_id}?{query}#sec-tax-summary", status_code=status.HTTP_303_SEE_OTHER)
-    data, err = tax_summary.from_form(await request.form())
+    data, err = tax_summary.from_form(await request.form(), db)
     if not err:
         tax_summary.save(db, filing, data, account.id)
         access_log.record(db, request, account.id, "tax_summary_updated", "tax_filing", filing.id)

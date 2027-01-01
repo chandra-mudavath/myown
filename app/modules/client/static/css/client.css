@@ -1717,6 +1717,9 @@ html[data-theme="dark"] .cx-paydlg, html[data-theme="dark"] .cx-paydlg__main { b
 .ts-fee-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; border-bottom: 1px dashed var(--cx-border); font-size: .9rem; }
 .ts-fee-list strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ts-fee-list .ts-fee-total { border-bottom: 0; font-weight: 700; }
+.ts-fee-intro { margin: 0 0 .35rem; color: var(--cx-muted); font-size: .85rem; }  /* Jan 2027 */
+.ts-fee-n { display: inline-block; min-width: 1.4em; color: var(--cx-muted); font-weight: 600; }
+.ts-fee-list .ts-fee-total { border-top: 1px solid var(--cx-border); }
 @media (max-width: 900px) { .ts-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Make Payment → Pay in INR: currency converter (client feedback, Nov 2026) */

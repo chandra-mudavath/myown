@@ -2,7 +2,7 @@
 {% from "client/_icons.html" import ci %}
 {% set active_nav = "tax_summary" %}
 {% set page_section = "Tax Summary" %}
-{% set page_title = "Tax Summary & Fees" %}
+{% set page_title = "Tax Summary" %}{# was "Tax Summary & Fees" (client feedback, Jan 2027) #}
 {% set page_subtitle = "Review your estimated tax position and the most suitable planning options, then pay to receive your return for review." %}
 
 {% block page %}
@@ -41,7 +41,8 @@
                 </dl>
                 <div class="ts-grid">
                     <div>
-                        <h3 class="ts-title">Estimated <span class="cx-accent">tax summary</span></h3>
+                        {#- "Tax Year: 2026" over the table (client feedback, Jan 2027; was "Estimated tax summary") -#}
+                        <h3 class="ts-title">Tax Year: <span class="cx-accent">{{ filing.tax_year }}</span></h3>
                         <div class="cx-table-wrap">
                             <table class="cx-table ts-table">
                                 <thead><tr><th scope="col">Refund/(Due)</th><th scope="col">Before planning</th><th scope="col">After planning</th><th scope="col">Benefits</th></tr></thead>
@@ -58,14 +59,16 @@
                         <p class="cx-hint" style="margin-top:.6rem;">Amounts in brackets are tax due. Updated {{ tax_summary.updated_at.strftime('%b %d, %Y') }}.</p>
                     </div>
                     <aside class="ts-fees" aria-labelledby="fee-title">
-                        <h3 class="ts-title" id="fee-title">Fee <span class="cx-accent">details</span></h3>
+                        <h3 class="ts-title" id="fee-title">Fee <span class="cx-accent">Details</span></h3>
                         {% if fee_details.lines %}
-                        <ul class="ts-fee-list">
+                        <p class="ts-fee-intro">Tax Return Preparation and Filing Charges.</p>
+                        {#- Numbered, with the fees staff ticked on the case (client feedback, Jan 2027) -#}
+                        <ol class="ts-fee-list ts-fee-list--numbered">
                             {% for f in fee_details.lines %}
-                            <li><span>{{ f.name }}{% if f.quantity > 1 %} <small class="cx-muted">× {{ f.quantity }}</small>{% endif %}</span><strong>${{ '{:,.2f}'.format(f.total) }}</strong></li>
+                            <li><span><b class="ts-fee-n">{{ loop.index }}.</b> {{ f.name }}{% if f.quantity > 1 %} <small class="cx-muted">× {{ f.quantity }}</small>{% endif %}</span><strong>${{ '{:,.2f}'.format(f.total) | replace('.00', '') }}</strong></li>
                             {% endfor %}
-                            <li class="ts-fee-total"><span>Total fees</span><strong>${{ '{:,.2f}'.format(fee_details.total) }}</strong></li>
-                        </ul>
+                            <li class="ts-fee-total"><span>Total</span><strong>${{ '{:,.2f}'.format(fee_details.total) | replace('.00', '') }}</strong></li>
+                        </ol>
                         <a class="cx-btn cx-btn--soft cx-btn--sm" href="/client/make-payment">{{ ci("card", "ci ci--sm") }} Make payment</a>
                         {% else %}
                         <p class="cx-muted" style="margin:0;">Your tax team hasn't added the fees yet.</p>

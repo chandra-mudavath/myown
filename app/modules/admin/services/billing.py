@@ -72,8 +72,10 @@ def is_overdue(inv: Invoice, today: date | None = None) -> bool:
 # ── Creating and changing invoices ────────────────────────────────────────────
 
 def create_invoice(db: Session, actor_id: str, case_id: str, quantities: dict[str, str], discount: str, tax: str,
-                   invoice_date: str, due_date: str) -> tuple[Invoice | None, str | None]:
-    """Create a draft invoice for a case from {service_id: quantity}. Returns (invoice, error)."""
+                   invoice_date: str, due_date: str, prices: dict[str, str] | None = None) -> tuple[Invoice | None, str | None]:
+    """Create a draft invoice for a case from {service_id: quantity}, at the list price or the price given for the
+    line in prices ({service_id: "19.00"}: the form starts from the staff's Tax Summary fees, Jan 2027).
+    Returns (invoice, error)."""
     filing = db.get(TaxFiling, case_id) if case_id else None
     if not filing:
         return None, "Choose the case to invoice."
@@ -90,7 +92,11 @@ def create_invoice(db: Session, actor_id: str, case_id: str, quantities: dict[st
         svc = db.get(Service, service_id)
         if not svc or not svc.is_active:
             return None, "One of the selected services is no longer available."
-        lines.append((svc, n))
+        raw_price = str((prices or {}).get(service_id) or "").strip()
+        unit, err = _parse_money(raw_price, f"The price of {svc.name}") if raw_price else (_money(svc.base_price), None)
+        if err:
+            return None, err
+        lines.append((svc, n, unit))
     if not lines:
         return None, "Add at least one service (set its quantity to 1 or more)."
     disc, err = _parse_money(discount, "Discount")
@@ -107,7 +113,7 @@ def create_invoice(db: Session, actor_id: str, case_id: str, quantities: dict[st
         return None, err
     if due and due < inv_date:
         return None, "The due date can't be before the invoice date."
-    subtotal = sum((_money(svc.base_price) * n for svc, n in lines), Decimal("0")).quantize(CENT)
+    subtotal = sum((unit * n for _svc, n, unit in lines), Decimal("0")).quantize(CENT)
     if disc > subtotal:
         return None, "The discount can't be more than the subtotal."
     total = (subtotal - disc + tax_amt).quantize(CENT)
@@ -116,8 +122,7 @@ def create_invoice(db: Session, actor_id: str, case_id: str, quantities: dict[st
                   tax_amount=tax_amt, total_amount=total, status="draft", invoice_date=inv_date, due_date=due)
     db.add(inv)
     db.flush()  # invoice_number is filled in on insert
-    for svc, n in lines:
-        unit = _money(svc.base_price)  # copied, so later price changes don't alter this invoice
+    for svc, n, unit in lines:  # the price is copied, so later price-list changes don't alter this invoice
         db.add(CaseService(case_id=filing.id, invoice_id=inv.id, service_id=svc.id, quantity=n,
                            unit_price=unit, total_amount=(unit * n).quantize(CENT)))
     _audit(db, actor_id, "invoice_created", "invoice", inv.id, None,

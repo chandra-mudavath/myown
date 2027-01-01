@@ -24,7 +24,7 @@
         <div class="admin-form-row">
             <div class="modal-form-group">
                 <label for="case_id">Case</label>
-                <select id="case_id" name="case_id" required>
+                <select id="case_id" name="case_id" required onchange="if (this.value) location.href = '/admin/payments/invoices/new?case_id=' + encodeURIComponent(this.value);">
                     <option value="">Choose a case…</option>
                     {% for f in cases %}
                     <option value="{{ f.id }}" {% if f.id == case_id %}selected{% endif %}>{{ f.case_number }} · {{ f.first_name }} {{ f.last_name }} · {{ f.tax_year }}</option>
@@ -44,6 +44,7 @@
         </div>
 
         <h4>Services</h4>
+        {% if from_summary %}<p class="admin-form-hint">Filled in from the fees staff ticked on this case's Tax Summary. Change them if needed.</p>{% endif %}
         <div class="admin-table-panel">
             <table class="admin-table admin-table--money">
                 <thead><tr><th>Service</th><th>Unit price</th><th>Quantity</th></tr></thead>
@@ -51,7 +52,8 @@
                     {% for s in services %}
                     <tr>
                         <td><label for="qty_{{ s.id }}">{{ s.name }}</label>{% if s.description %}<small class="admin-muted">{{ s.description }}</small>{% endif %}</td>
-                        <td>${{ '{:,.2f}'.format(s.base_price) }}</td>
+                        {#- Editable price: starts at the staff's Tax Summary price for this case, else the list price (Jan 2027) -#}
+                        <td><input id="price_{{ s.id }}" name="price_{{ s.id }}" inputmode="decimal" value="{{ form.get('price_' ~ s.id) or '%.2f' | format(s.base_price) }}" class="admin-filter-input admin-input-xs" aria-label="{{ s.name }} unit price"></td>
                         <td><input id="qty_{{ s.id }}" name="qty_{{ s.id }}" type="number" min="0" max="100" value="{{ form.get('qty_' ~ s.id, '0') }}" class="admin-filter-input admin-input-xs"></td>
                     </tr>
                     {% endfor %}

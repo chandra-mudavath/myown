@@ -347,8 +347,9 @@
 
             {#- Estimated Tax Summary (client feedback, Nov 2026): a Preparer, Reviewer or Manager enters it here and the
                 client sees it on Tax Summary. A due is a negative amount; Benefits = after - before. -#}
-            {#- Read-only as the client sees it; a Preparer, Reviewer or Manager on the case presses Edit to change it
-                (client feedback, Dec 2026). The form was always open above the table. -#}
+            {#- Read-only as the client sees it; any staff on the case presses Edit to change it (client feedback, Dec 2026;
+                any staff since Jan 2027, was Preparer / Reviewer / Manager). Rows: Add once, then Add More on each row;
+                fees: tick a service from Admin > Services, with quantity and price per unit (Jan 2027). -#}
             <section class="case-section" id="sec-tax-summary" data-tab="summary" data-label="Estimated tax summary" role="tabpanel">
                 {{ section_head(ci("calculator", "ci ci--sm"), "Estimated tax summary", 'complete' if tax_summary else 'not_started') }}
                 {% if summary_error %}<div class="alert alert--error" role="alert">{{ summary_error }}</div>{% endif %}
@@ -364,9 +365,23 @@
                         </tbody>
                     </table>
                 </div>
+                <h3 class="case-subhead">Fee details</h3>
+                {% if fee_details.lines %}
+                <div class="staff-table-scroll">
+                    <table class="staff-table">
+                        <thead><tr><th>Fee</th><th>Quantity</th><th>Price (1 unit)</th><th>Amount</th></tr></thead>
+                        <tbody>
+                            {% for f in fee_details.lines %}<tr><td>{{ f.name }}</td><td>{{ f.quantity }}</td><td>${{ '{:,.2f}'.format(f.unit_price) }}</td><td>${{ '{:,.2f}'.format(f.total) }}</td></tr>{% endfor %}
+                            <tr><td colspan="3"><strong>Total</strong></td><td><strong>${{ '{:,.2f}'.format(fee_details.total) }}</strong></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="case-none">No fees ticked yet.</p>
+                {% endif %}
                 <p class="staff-cell-muted" style="margin:8px 0 0;">Last updated {{ tax_summary.updated_at.strftime('%b %d, %Y') }}.</p>
                 {% else %}
-                <p class="case-none">Not entered yet.{% if not can_edit_summary %} A Preparer, Reviewer or Manager on the case can add it.{% endif %}</p>
+                <p class="case-none">Not entered yet.{% if not can_edit_summary %} Staff on the case can add it.{% endif %}</p>
                 {% endif %}
                 {% if can_edit_summary %}
                 <button class="staff-btn staff-btn--primary tax-sum-edit" type="button" data-summary-edit>{{ ci("edit", "ci ci--sm") }} {{ 'Edit' if tax_summary else 'Add tax summary' }}</button>
@@ -375,25 +390,47 @@
                 {% if can_edit_summary %}
                 {% set saved_rows = tax_summary.raw if tax_summary else [] %}
                 <form method="post" action="/staff/cases/{{ case.id }}/tax-summary" class="tax-sum-form" data-summary-form{% if not summary_error %} hidden{% endif %}>
-                    <p class="staff-cell-muted" style="margin:0 0 10px;">Refund / (due) in USD. Type a due as a negative number, e.g. <code>-184</code> or <code>(184)</code>. Benefits are worked out for you.</p>
+                    <p class="staff-cell-muted" style="margin:0 0 10px;">Refund / (due) in USD. Type a due as a negative number, e.g. <code>-184</code> or <code>(184)</code>. Benefits are worked out for you (After − Before).</p>
+                    {#- One-time Add: shows the first row; after that each row has Add More on its line -#}
+                    <button class="staff-btn staff-btn--primary" type="button" data-sum-add{% if saved_rows %} hidden{% endif %}>{{ ci("plus", "ci ci--sm") }} Add</button>
+                    <div class="tax-sum-rows" data-sum-rows{% if not saved_rows %} hidden{% endif %}>
+                        <div class="tax-sum-row tax-sum-row--head" aria-hidden="true"><span>Refund/(Due)</span><span>Before planning</span><span>After planning</span><span>Benefits</span><span></span></div>
+                        {% for r in (saved_rows or [{"label": "Federal"}]) %}
+                        <div class="tax-sum-row" data-sum-row>
+                            <input class="staff-input" name="label[]" value="{{ r.label or '' }}" maxlength="40" placeholder="e.g. Federal, California" aria-label="Refund/(Due): return name" />
+                            <input class="staff-input tax-sum-amt" name="before[]" value="{{ r.before or '' }}" inputmode="decimal" placeholder="0.00" aria-label="Before planning" data-sum-before />
+                            <input class="staff-input tax-sum-amt" name="after[]" value="{{ r.after or '' }}" inputmode="decimal" placeholder="0.00" aria-label="After planning" data-sum-after />
+                            <output class="tax-sum-benefit" data-sum-benefit aria-label="Benefits">—</output>
+                            <span class="tax-sum-row__btns">
+                                <button class="staff-btn staff-btn--ghost staff-btn--sm" type="button" data-sum-more>{{ ci("plus", "ci ci--sm") }} Add More</button>
+                                <button class="staff-btn staff-btn--ghost staff-btn--sm" type="button" data-sum-remove aria-label="Remove this row" title="Remove this row">{{ ci("x", "ci ci--sm") }}</button>
+                            </span>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <h3 class="case-subhead">Fees</h3>
+                    {% if summary_fees %}
                     <div class="staff-table-scroll">
-                        <table class="staff-table tax-sum-table">
-                            <thead><tr><th>Return</th><th>Before planning</th><th>After planning</th></tr></thead>
+                        <table class="staff-table tax-fee-table">
+                            <thead><tr><th>Fee</th><th>Quantity</th><th>Price (1 unit)</th><th>Amount</th></tr></thead>
                             <tbody>
-                                {% for i in range(7) %}
-                                {% set r = saved_rows[i] if i < saved_rows | length else {} %}
-                                {% if i < ([saved_rows | length, 1] | max) + 2 %}
-                                <tr>
-                                    <td>{% if i == 0 %}<input type="hidden" name="label[]" value="Federal" /><strong>Federal</strong>{% else %}<input class="staff-input" name="label[]" value="{{ r.label or '' }}" maxlength="40" placeholder="State, e.g. California" aria-label="State name, row {{ i }}" />{% endif %}</td>
-                                    <td><input class="staff-input tax-sum-amt" name="before[]" value="{{ r.before or '' }}" inputmode="decimal" placeholder="0.00" aria-label="{{ r.label or ('Federal' if i == 0 else 'State') }} before planning" {% if i == 0 %}required{% endif %} /></td>
-                                    <td><input class="staff-input tax-sum-amt" name="after[]" value="{{ r.after or '' }}" inputmode="decimal" placeholder="0.00" aria-label="{{ r.label or ('Federal' if i == 0 else 'State') }} after planning" {% if i == 0 %}required{% endif %} /></td>
+                                {% for f in summary_fees %}
+                                <tr data-fee-row>
+                                    <td><label class="tax-fee-check"><input type="checkbox" name="fee_on_{{ f.id }}" value="1" data-fee-on{% if f.on %} checked{% endif %} /> {{ f.name }}</label></td>
+                                    <td><input class="staff-input tax-fee-qty" name="fee_qty_{{ f.id }}" type="number" min="1" max="99" value="{{ f.quantity }}" aria-label="{{ f.name }} quantity" data-fee-qty /></td>
+                                    <td><input class="staff-input tax-sum-amt" name="fee_price_{{ f.id }}" value="{{ '%.2f' | format(f.unit_price) }}" inputmode="decimal" aria-label="{{ f.name }} price for 1 unit" data-fee-price /></td>
+                                    <td class="tax-fee-amount" data-fee-amount>—</td>
                                 </tr>
-                                {% endif %}
                                 {% endfor %}
+                                <tr><td colspan="3"><strong>Total</strong></td><td class="tax-fee-amount"><strong data-fee-total>$0.00</strong></td></tr>
                             </tbody>
                         </table>
                     </div>
-                    <p class="staff-cell-muted" style="margin:8px 0 12px;">Leave a state row empty to skip it. Need more states? Save, and new empty rows appear (up to 6 states).</p>
+                    {% else %}
+                    <p class="case-none">No services are set up yet. An admin adds them in Settings › Services &amp; prices.</p>
+                    {% endif %}
+                    <p class="staff-cell-muted" style="margin:8px 0 12px;">Tick a fee to add it. Prices start at the service's list price; change them for this case if needed. The admin's invoice starts from these fees.</p>
                     <div class="tax-sum-actions">
                         <button class="staff-btn staff-btn--ghost" type="button" data-summary-cancel>Cancel</button>
                         <button class="staff-btn staff-btn--primary" type="submit">Save tax summary</button>

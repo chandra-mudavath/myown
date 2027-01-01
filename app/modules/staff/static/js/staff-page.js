@@ -410,10 +410,78 @@
             else summaryView.querySelector("[data-summary-edit]")?.focus();
         };
         summaryView.querySelector("[data-summary-edit]")?.addEventListener("click", () => editing(true));
+
+        // Rows (Jan 2027): Add once shows the first row; Add More copies an empty row below; × removes one
+        const rowsBox = summaryForm.querySelector("[data-sum-rows]");
+        const addBtn = summaryForm.querySelector("[data-sum-add]");
+        const savedRows = rowsBox ? rowsBox.innerHTML : "";
+        const num = (v) => {
+            let t = String(v || "").replace(/[,$\s]/g, "");
+            const neg = /^\(.*\)$/.test(t);
+            if (neg) t = t.slice(1, -1);
+            const n = parseFloat(t);
+            return t === "" || isNaN(n) ? null : (neg ? -n : n);
+        };
+        const money = (n) => (n < 0 ? "(" : "") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (n < 0 ? ")" : "");
+        const refreshRows = () => {
+            if (!rowsBox) return;
+            const rows = rowsBox.querySelectorAll("[data-sum-row]");
+            rows.forEach((row) => {
+                const b = num(row.querySelector("[data-sum-before]").value), a = num(row.querySelector("[data-sum-after]").value);
+                row.querySelector("[data-sum-benefit]").textContent = b === null || a === null ? "—" : money(a - b);
+                row.querySelector("[data-sum-remove]").hidden = rows.length === 1;
+            });
+        };
+        addBtn?.addEventListener("click", () => {
+            rowsBox.hidden = false;
+            addBtn.hidden = true;
+            rowsBox.querySelector("[data-sum-row] input")?.focus();
+        });
+        rowsBox?.addEventListener("click", (e) => {
+            const more = e.target.closest("[data-sum-more]"), remove = e.target.closest("[data-sum-remove]");
+            const row = e.target.closest("[data-sum-row]");
+            if (more && row) {
+                const copy = row.cloneNode(true);
+                copy.querySelectorAll("input").forEach((i) => { i.value = ""; });
+                row.after(copy);
+                copy.querySelector("input").focus();
+            } else if (remove && row && rowsBox.querySelectorAll("[data-sum-row]").length > 1) {
+                row.remove();
+            }
+            refreshRows();
+        });
+        rowsBox?.addEventListener("input", refreshRows);
+
+        // Fees: Amount = quantity x price for each ticked fee, and the total
+        const money2 = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const refreshFees = () => {
+            let total = 0;
+            summaryForm.querySelectorAll("[data-fee-row]").forEach((row) => {
+                const on = row.querySelector("[data-fee-on]").checked;
+                const q = parseInt(row.querySelector("[data-fee-qty]").value, 10), p = num(row.querySelector("[data-fee-price]").value);
+                row.querySelectorAll("[data-fee-qty], [data-fee-price]").forEach((i) => { i.disabled = !on; });
+                row.classList.toggle("is-off", !on);
+                const amount = on && q > 0 && p !== null ? q * p : null;
+                row.querySelector("[data-fee-amount]").textContent = amount === null ? "—" : money2(amount);
+                total += amount || 0;
+            });
+            const t = summaryForm.querySelector("[data-fee-total]");
+            if (t) t.textContent = money2(total);
+        };
+        summaryForm.addEventListener("input", (e) => { if (e.target.closest("[data-fee-row]")) refreshFees(); });
+        summaryForm.addEventListener("change", (e) => { if (e.target.closest("[data-fee-row]")) refreshFees(); });
+
         summaryForm.querySelector("[data-summary-cancel]")?.addEventListener("click", () => {
             summaryForm.reset();
+            if (rowsBox) rowsBox.innerHTML = savedRows;  // drop rows added with Add More
+            if (addBtn && rowsBox) { addBtn.hidden = addBtn.dataset.initial === "hidden"; rowsBox.hidden = !addBtn.hidden; }
+            refreshRows();
+            refreshFees();
             editing(false);
         });
+        if (addBtn) addBtn.dataset.initial = addBtn.hidden ? "hidden" : "shown";
+        refreshRows();
+        refreshFees();
     }
 
     document.querySelectorAll("[data-dialog-close]").forEach((button) => {

@@ -17,7 +17,8 @@ from app.core.templates import templates
 from app.modules.admin.services import billing
 from app.modules.admin.services.profile_service import current_admin
 from app.platform.models.billing import Invoice, Payment, PaymentEvent
-from app.platform.services import access_log, gateway_events, payments as client_payments
+from app.platform.models.tax_filing import TaxFiling
+from app.platform.services import access_log, gateway_events, payments as client_payments, tax_summary
 
 router = APIRouter(prefix="/admin/payments", tags=["admin"])
 
@@ -63,17 +64,24 @@ def payments_home(request: Request, account: AdminAccount, db: Session = Depends
 @router.get("/invoices/new", response_class=HTMLResponse, name="admin_invoice_new")
 def invoice_new(request: Request, account: AdminAccount, db: Session = Depends(get_db), case_id: str = "", error: str = ""):
     today = datetime.now(timezone.utc).date()
+    # Start from the fees staff ticked on the case's Tax Summary (Jan 2027); the admin can still change them
+    filing = db.get(TaxFiling, case_id) if case_id else None
+    prefill = tax_summary.invoice_prefill(db, filing) if filing else {}
+    form = {**{f"qty_{sid}": str(v["quantity"]) for sid, v in prefill.items()},
+            **{f"price_{sid}": f"{v['unit_price']:.2f}" for sid, v in prefill.items()}}
     return templates.TemplateResponse(request, "admin/payments/new.html", _ctx(
-        request, account, db, **billing.form_options(db), case_id=case_id, error=error,
-        today=today.isoformat(), due=(today + timedelta(days=14)).isoformat(), form={}))
+        request, account, db, **billing.form_options(db), case_id=case_id, error=error, from_summary=bool(prefill),
+        today=today.isoformat(), due=(today + timedelta(days=14)).isoformat(), form=form))
 
 
 @router.post("/invoices")
 async def invoice_create(request: Request, account: AdminAccount, db: Session = Depends(get_db)):
     form = await request.form()
     quantities = {k[4:]: str(v) for k, v in form.items() if k.startswith("qty_")}
+    prices = {k[6:]: str(v) for k, v in form.items() if k.startswith("price_")}
     inv, err = billing.create_invoice(db, account.id, str(form.get("case_id", "")), quantities, str(form.get("discount", "")),
-                                      str(form.get("tax", "")), str(form.get("invoice_date", "")), str(form.get("due_date", "")))
+                                      str(form.get("tax", "")), str(form.get("invoice_date", "")), str(form.get("due_date", "")),
+                                      prices)
     if err:
         # show the form again with what was entered
         return templates.TemplateResponse(request, "admin/payments/new.html", _ctx(
